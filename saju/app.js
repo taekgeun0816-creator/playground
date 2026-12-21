@@ -435,6 +435,130 @@ function explain(me, past, now) {
     </section>`;
 }
 
+// ===== 내 사주 풀이 =====
+// 일간을 조금 더 풀어서 (강점 + 조심할 점)
+const DAY_MASTER_MORE = [
+  "목표가 생기면 곧게 밀고 나가는 리더형이에요. 다만 굽히는 걸 싫어해서 부러질 때까지 버티기도 해요.",
+  "부드럽지만 끈질긴 생존력이 있어요. 사람 사이를 잘 이어 주는 대신, 남의 눈치를 많이 볼 수 있어요.",
+  "밝고 솔직해서 분위기를 띄우는 사람이에요. 다만 감정이 얼굴에 다 드러나고, 달아오른 만큼 금방 식기도 해요.",
+  "겉은 조용해도 속에 뜨거운 집중력이 있어요. 한 사람, 한 가지 일에 깊이 마음을 쓰지만 그만큼 예민해지기 쉬워요.",
+  "말보다 행동으로 믿음을 주는 사람이에요. 다만 마음을 잘 드러내지 않아 무뚝뚝해 보일 수 있어요.",
+  "현실 감각이 좋고 사람을 잘 챙겨요. 다만 이것저것 다 받아 주다 보면 스스로 지칠 수 있어요.",
+  "옳고 그름이 분명하고 밀어붙이는 힘이 강해요. 다만 말이 직설적이라 오해를 사기도 해요.",
+  "섬세한 감각으로 완성도를 끌어올려요. 다만 자존심이 강하고 작은 말에도 상처받기 쉬워요.",
+  "넓게 보고 크게 움직이는 자유로운 사람이에요. 다만 얽매이는 걸 싫어해 한곳에 오래 머무르기 어려워해요.",
+  "조용히 상황을 읽는 직관과 지혜가 있어요. 다만 생각이 많아 혼자 고민을 쌓아 두기 쉬워요.",
+];
+
+// 일지(일주의 아랫글자): 속마음과 가까운 관계
+const DAY_BRANCH = [
+  "속마음은 영리하고 예민해요. 가까운 사람에게는 다정하지만 혼자만의 시간도 꼭 필요해요.",
+  "속이 깊고 참을성이 강해요. 가까워지기까지 오래 걸리지만 한번 마음을 주면 오래가요.",
+  "속에 도전 정신이 숨어 있어요. 가까운 사이에서도 서로의 자유를 존중받고 싶어 해요.",
+  "마음이 여리고 다정해요. 분위기와 말 한마디에 크게 영향을 받아요.",
+  "속에 큰 꿈과 자존심이 있어요. 가까운 사람에게 인정받을 때 가장 힘이 나요.",
+  "겉은 차분해도 속은 뜨겁고 판단이 빨라요. 가까운 관계에서는 열정적이에요.",
+  "속마음이 솔직하고 뜨거워요. 좋고 싫음이 분명해서 가까운 사람에게 감정을 숨기지 못해요.",
+  "속이 따뜻하고 정이 많아요. 다만 서운한 걸 말하지 않고 쌓아 두기 쉬워요.",
+  "머리 회전이 빠르고 재주가 많아요. 가까운 관계에서도 재미와 변화를 좋아해요.",
+  "속으로 기준이 분명하고 깔끔한 걸 좋아해요. 가까운 사람에게도 기대가 높은 편이에요.",
+  "의리 있고 책임감이 강해요. 내 사람이라고 생각하면 끝까지 지켜요.",
+  "마음이 넓고 순수해요. 사람을 잘 믿는 만큼 상처도 잘 받아요.",
+];
+
+// 월지: 태어난 계절 (절기 기준이라 양력 달은 대략이에요)
+const SEASON = [
+  { name: "한겨울", month: "12월쯤", s: "겨울" },
+  { name: "늦겨울", month: "1월쯤", s: "겨울", turn: true },
+  { name: "초봄", month: "2월쯤", s: "봄" },
+  { name: "한봄", month: "3월쯤", s: "봄" },
+  { name: "늦봄", month: "4월쯤", s: "봄", turn: true },
+  { name: "초여름", month: "5월쯤", s: "여름" },
+  { name: "한여름", month: "6월쯤", s: "여름" },
+  { name: "늦여름", month: "7월쯤", s: "여름", turn: true },
+  { name: "초가을", month: "8월쯤", s: "가을" },
+  { name: "한가을", month: "9월쯤", s: "가을" },
+  { name: "늦가을", month: "10월쯤", s: "가을", turn: true },
+  { name: "초겨울", month: "11월쯤", s: "겨울" },
+];
+const SEASON_TEXT = {
+  봄: "새싹이 돋는 계절이라 무언가를 시작하고 키우는 힘을 타고났어요.",
+  여름: "모든 게 활짝 피는 계절이라 표현하고 드러내는 힘을 타고났어요.",
+  가을: "열매를 거두는 계절이라 정리하고 결실을 맺는 힘을 타고났어요.",
+  겨울: "씨앗이 쉬며 힘을 모으는 계절이라 깊이 생각하고 준비하는 힘을 타고났어요.",
+};
+
+// 오행끼리의 관계: 상생(목→화→토→금→수→목), 상극(목→토→수→화→금→목)
+const nextEl = (e) => ELEMENTS[(ELEMENTS.indexOf(e) + 1) % 5]; // e가 낳는 오행
+const prevEl = (e) => ELEMENTS[(ELEMENTS.indexOf(e) + 4) % 5]; // e를 낳는 오행
+const beatsEl = (e) => ELEMENTS[(ELEMENTS.indexOf(e) + 2) % 5]; // e가 이기는 오행
+
+function seasonRelation(me, season) {
+  if (me === season) return "계절과 나의 기운이 같아서, 타고난 힘이 든든한 편이에요.";
+  if (prevEl(me) === season) return "계절이 나를 낳아 주는 기운이라, 도움을 받으며 자라는 타입이에요.";
+  if (nextEl(me) === season) return "내 기운을 바깥으로 쏟아 내는 계절이라, 재능을 펼치고 표현하는 데 강해요.";
+  if (beatsEl(me) === season) return "내가 계절을 다스리는 형국이라, 현실을 일궈 내고 성과를 챙기는 힘이 있어요.";
+  return "계절이 나를 단련시키는 형국이라, 압박 속에서 오히려 단단해지는 타입이에요.";
+}
+
+const EL_INFO = {
+  목: { key: "성장과 시작", many: "새로운 걸 시작하고 키우는 힘이 넘쳐요. 대신 일을 벌여 놓기만 하고 마무리가 약할 수 있어요.", few: "시작이 조금 느릴 수 있어요. 산책, 식물 키우기, 초록색이 도움이 된다고 해요." },
+  화: { key: "열정과 표현", many: "표현력과 열정이 커서 사람들을 끌어당겨요. 대신 쉽게 달아올랐다 식을 수 있어요.", few: "감정 표현이 담백한 편이에요. 햇볕 쬐기, 빨간색, 사람들과 어울리는 시간이 도움이 된다고 해요." },
+  토: { key: "안정과 믿음", many: "듬직하고 믿음직해서 중심을 잘 잡아요. 대신 고집이 세지거나 변화에 느릴 수 있어요.", few: "마음의 중심이 흔들릴 때가 있어요. 규칙적인 생활, 노란색·갈색 계열이 도움이 된다고 해요." },
+  금: { key: "결단과 정리", many: "결단력과 원칙이 뚜렷해요. 대신 말이 날카롭게 들릴 수 있어요.", few: "결정을 미루기 쉬워요. 정리 정돈, 운동, 흰색·금색이 도움이 된다고 해요." },
+  수: { key: "지혜와 유연함", many: "생각이 깊고 상황에 맞춰 유연하게 움직여요. 대신 걱정이 많아질 수 있어요.", few: "생각보다 행동이 앞서는 편이에요. 물가 산책, 충분한 휴식, 검정·파랑이 도움이 된다고 해요." },
+};
+
+const elTag = (e) => `<span class="el-text el-${EL_KEY[e]}">${e}(${EL_HANJA[e]})</span>`;
+const joinEls = (list) => list.map(elTag).join(", ");
+const hasBatchim = (e) => e === "목" || e === "금"; // 받침 있는 오행 (조사 고르기용)
+
+function reading(me) {
+  const day = me.pillars.day, month = me.pillars.month;
+  const dmEl = GAN_EL[day.g];
+  const c = me.counts;
+  const total = Object.values(c).reduce((a, b) => a + b, 0);
+
+  // 태어난 계절
+  const season = SEASON[month.z];
+  const seasonEl = ZHI_EL[month.z];
+  const seasonBody = `${SEASON_TEXT[season.s]}${season.turn ? " 계절이 바뀌는 길목이라 균형을 잡는 감각도 있어요." : ""} ${seasonRelation(dmEl, seasonEl)}`;
+
+  // 많은 오행 / 부족한 오행
+  const max = Math.max(...ELEMENTS.map((e) => c[e]));
+  const min = Math.min(...ELEMENTS.map((e) => c[e]));
+  const many = ELEMENTS.filter((e) => c[e] === max);
+  const few = ELEMENTS.filter((e) => c[e] === min);
+  const balanced = max - min <= 1;
+
+  // 나의 힘: 나와 같은 오행 + 나를 낳는 오행이 얼마나 되는지 (일간 자신은 빼고 셈)
+  const help = c[dmEl] - 1 + c[prevEl(dmEl)];
+  const ratio = help / (total - 1);
+  const power = ratio >= 0.55
+    ? { label: "강한 편", text: "나를 돕는 기운이 많아서 주관이 뚜렷하고 혼자서도 밀고 나가는 힘이 있어요. 가끔은 다른 사람의 의견에 귀를 열어 두면 더 좋아요." }
+    : ratio <= 0.3
+      ? { label: "섬세한 편", text: "주변 기운이 더 큰 사주라 사람과 환경에 맞춰 움직이는 능력이 좋아요. 나를 지지해 주는 사람과 함께할 때 힘이 커져요." }
+      : { label: "균형 잡힌 편", text: "나를 돕는 기운과 바깥 기운이 비슷하게 섞여 있어서, 상황에 따라 밀고 당기는 균형 감각이 있어요." };
+
+  const card = (label, title, body) => `
+    <div class="read-card">
+      <p class="read-label">${label}</p>
+      <p class="read-title">${title}</p>
+      <p class="read-body">${body}</p>
+    </div>`;
+
+  return `
+    <div class="reading">
+      ${card("태어난 계절 · 월지", `<span class="mono">${ZHI[month.z]}</span> ${ZHI_KO[month.z]}월 · ${season.name} (양력 ${season.month})`, seasonBody)}
+      ${card("속마음 · 일지", `<span class="mono">${ZHI[day.z]}</span> ${ZHI_KO[day.z]} · ${ANIMALS[day.z]}`, DAY_BRANCH[day.z])}
+      ${balanced
+        ? card("오행 균형", "다섯 기운이 고르게 있어요", "어느 한쪽으로 크게 치우치지 않아서 여러 상황에 무난하게 적응하는 사주예요.")
+        : `${card("많은 오행", `${joinEls(many)} · ${many.map((e) => EL_INFO[e].key).join(", ")}`, many.map((e) => EL_INFO[e].many).join(" "))}
+           ${card(min === 0 ? "없는 오행" : "적은 오행", `${joinEls(few)} · ${few.map((e) => EL_INFO[e].key).join(", ")}`, few.map((e) => EL_INFO[e].few).join(" "))}`}
+      ${card("나의 힘", power.label, `${power.text} <span class="read-why">(나와 같은 ${elTag(dmEl)}${hasBatchim(dmEl) ? "과" : "와"} 나를 돕는 ${elTag(prevEl(dmEl))}${hasBatchim(prevEl(dmEl)) ? "이" : "가"} ${total - 1}글자 중 ${help}개)</span>`)}
+    </div>`;
+}
+
 function render(me, past, now) {
   const dm = me.pillars.day.g;
   const el = GAN_EL[dm];
@@ -462,7 +586,7 @@ function render(me, past, now) {
           <div class="dm">
             <p class="dm-label">나를 나타내는 글자</p>
             <p class="dm-title"><span class="el-text el-${EL_KEY[el]}">${GAN[dm]}${EL_HANJA[el]}</span> ${GAN_KO[dm]}${el} · ${DAY_MASTER[dm].img}</p>
-            <p class="dm-text">${DAY_MASTER[dm].text}</p>
+            <p class="dm-text">${DAY_MASTER[dm].text} ${DAY_MASTER_MORE[dm]}</p>
           </div>
           <div class="bars">
             ${ELEMENTS.map((e) => `
@@ -474,6 +598,7 @@ function render(me, past, now) {
           </div>
         </div>
       </div>
+      ${reading(me)}
     </section>
 
     ${explain(me, past, now)}

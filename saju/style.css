@@ -347,3 +347,14 @@ main { max-width: 760px; }
 .life-steps li:last-child::before { background: var(--accent); }
 .life-stage { display: block; font-size: 11px; font-weight: 600; color: var(--accent); }
 .life-steps p { margin: 2px 0 0; font-size: 13px; line-height: 1.6; color: var(--text); }
+
+/* ===== 내 사주 풀이 ===== */
+.reading { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
+.read-card { padding: 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.read-label { margin: 0; font-size: 11px; color: var(--faint); }
+.read-title { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.read-body { margin: 6px 0 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+.read-why { color: var(--faint); font-size: 12px; }
+.read-why .el-text { font-weight: 500; }
+.read-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 640px) { .reading { grid-template-columns: 1fr; } }
