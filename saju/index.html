@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>나와 사주가 닮은 위인 · 작업실</title>
+  <meta name="description" content="생년월일시를 넣으면 사주가 닮은 역사 속 인물과 지금의 유명인을 찾아 줘요.">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="../">작업실<span class="logo-dot">.</span></a>
+    <nav class="nav">
+      <a href="../#works">← 다른 작업</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro">
+      <p class="intro-eyebrow">사주 닮은꼴 찾기</p>
+      <h1 class="intro-title">내 사주, 누구랑 닮았을까?</h1>
+      <p class="intro-desc">생년월일시를 넣으면 사주가 닮은 역사 속 인물과<br>지금의 유명인을 한 명씩 찾아 드려요.</p>
+    </section>
+
+    <form id="form" class="form" novalidate>
+      <div class="field">
+        <span class="field-label">달력</span>
+        <div class="seg" role="radiogroup" aria-label="달력">
+          <label><input type="radio" name="cal" value="solar" checked><span>양력</span></label>
+          <label><input type="radio" name="cal" value="lunar"><span>음력</span></label>
+        </div>
+        <label class="check" id="leapWrap" hidden><input type="checkbox" id="leap"> 윤달</label>
+      </div>
+
+      <div class="field">
+        <span class="field-label">생년월일</span>
+        <div class="date-row">
+          <label class="unit"><input id="y" type="number" inputmode="numeric" placeholder="1995" min="1900" max="2026" aria-label="연도"><span>년</span></label>
+          <label class="unit"><input id="m" type="number" inputmode="numeric" placeholder="8" min="1" max="12" aria-label="월"><span>월</span></label>
+          <label class="unit"><input id="d" type="number" inputmode="numeric" placeholder="21" min="1" max="31" aria-label="일"><span>일</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">태어난 시간</span>
+        <div class="time-row">
+          <input id="time" type="time" aria-label="태어난 시간">
+          <label class="check"><input type="checkbox" id="noTime"> 시간을 몰라요</label>
+        </div>
+      </div>
+
+      <p class="error" id="error" role="alert" hidden></p>
+      <button class="submit" type="submit">닮은 사람 찾기</button>
+    </form>
+
+    <section id="result" class="result" aria-live="polite" hidden></section>
+
+    <section class="like-bar">
+      <p class="like-text">재밌었다면 눌러 주세요</p>
+      <button class="like-btn" id="likeBtn" type="button" aria-pressed="false">
+        <span class="heart" aria-hidden="true">♥</span>
+        <span class="like-label">좋아요</span>
+        <b class="like-count" id="likeCount"></b>
+      </button>
+      <p class="like-demo" id="likeDemo" hidden>연습 모드 · 이 브라우저에서만 세고 있어요</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>© 2026 작업실</span>
+    <a href="../">작업실로 돌아가기</a>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/lunar-javascript@1/lunar.js"></script>
+  <script src="../stats.js"></script>
+  <script src="figures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
