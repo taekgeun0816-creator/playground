@@ -345,6 +345,20 @@ function avatar(person, size) {
   return `<span class="avatar avatar-${size}" data-wiki="${esc(person.wiki || "")}" data-name="${esc(person.name)}" aria-hidden="true"><span>${esc(person.name[0])}</span></span>`;
 }
 
+// 역사 속 인물의 생애 (lives.js)
+function lifeTimeline(person) {
+  const life = typeof LIVES !== "undefined" ? LIVES[person.name] : null;
+  if (!life) return "";
+  const steps = ["초기", "중기", "말기"];
+  return `
+    <div class="life">
+      <p class="life-title">${person.name}의 생애</p>
+      <ol class="life-steps">
+        ${life.map((t, i) => `<li><span class="life-stage">${steps[i]}</span><p>${t}</p></li>`).join("")}
+      </ol>
+    </div>`;
+}
+
 function heroCard(kind, best, others) {
   const p = best.pillars;
   return `
@@ -360,6 +374,7 @@ function heroCard(kind, best, others) {
       <p class="hero-desc">${best.desc}</p>
       <p class="hero-meta">${best.field} · ${best.y}.${best.m}.${best.d} · <span class="mono">${hanja(p.day)} ${hanja(p.month)} ${hanja(p.year)}</span></p>
       ${reasonChips(best.reasons)}
+      ${lifeTimeline(best)}
       <div class="runners">
         <p class="runners-title">이 사람들도 닮았어요</p>
         <ol>${others.map((o) => `<li>${avatar(o, "sm")}<span class="r-name">${o.name}</span><span class="r-desc">${o.desc}</span><span class="r-score">${o.score}%</span></li>`).join("")}</ol>
