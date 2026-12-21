@@ -1,6 +1,6 @@
 // ===== 위인 목록 =====
 // date는 양력(그레고리력) 기준이에요. 출생 시각은 대부분 알려지지 않아서 날짜만 써요.
-// 145명 모두 2026-12-21에 위키데이터 생년월일과 대조했어요 (차이 나는 2명은 아래에 이유를 적어 둠).
+// 316명 모두 2026-12-21에 위키데이터·위키백과 생년월일과 대조했어요 (차이 나는 경우는 그 줄 위에 이유를 적어 둠).
 // 새 인물을 추가할 때는 날짜가 확실한지 꼭 확인하세요.
 // wiki: 영어 위키백과 문서 제목이에요. 결과 화면 사진을 여기서 불러와요. (없으면 이름 첫 글자로 표시돼요)
 // 옛 러시아·영국 인물처럼 다른 달력(율리우스력)으로 기록된 경우, 양력으로 바꾼 날짜를 넣어야 해요.
@@ -112,6 +112,111 @@ const FIGURES = [
   { name: "펠레", wiki: "Pelé", field: "스포츠", date: "1940-10-23", desc: "축구의 황제" },
   { name: "디에고 마라도나", wiki: "Diego Maradona", field: "스포츠", date: "1960-10-30", desc: "신의 손의 축구 선수" },
   { name: "코비 브라이언트", wiki: "Kobe Bryant", field: "스포츠", date: "1978-08-23", desc: "블랙 맘바의 농구 선수" },
+
+  // ----- 2026-12-21 추가 (82명) -----
+  // 과학
+  { name: "루이 파스퇴르", wiki: "Louis Pasteur", field: "과학", date: "1822-12-27", desc: "백신과 저온 살균법을 만든 미생물학자" },
+  { name: "그레고어 멘델", wiki: "Gregor Mendel", field: "과학", date: "1822-07-20", desc: "유전 법칙을 발견한 수도사" },
+  { name: "마이클 패러데이", wiki: "Michael Faraday", field: "과학", date: "1791-09-22", desc: "전자기 유도를 발견한 과학자" },
+  { name: "알렉산더 그레이엄 벨", wiki: "Alexander Graham Bell", field: "과학", date: "1847-03-03", desc: "전화기의 발명가" },
+  { name: "알프레드 노벨", wiki: "Alfred Nobel", field: "과학", date: "1833-10-21", desc: "다이너마이트 발명가, 노벨상 창시자" },
+  { name: "드미트리 멘델레예프", wiki: "Dmitri Mendeleev", field: "과학", date: "1834-02-08", desc: "주기율표를 만든 화학자" },
+  { name: "레이철 카슨", wiki: "Rachel Carson", field: "과학", date: "1907-05-27", desc: "『침묵의 봄』의 생물학자" },
+  { name: "그레이스 호퍼", wiki: "Grace Hopper", field: "과학", date: "1906-12-09", desc: "컴파일러를 만든 컴퓨터 과학자" },
+  { name: "로버트 오펜하이머", wiki: "J. Robert Oppenheimer", field: "과학", date: "1904-04-22", desc: "원자폭탄 개발을 이끈 물리학자" },
+  { name: "알렉산더 플레밍", wiki: "Alexander Fleming", field: "과학", date: "1881-08-06", desc: "페니실린을 발견한 의학자" },
+  { name: "스리니바사 라마누잔", wiki: "Srinivasa Ramanujan", field: "과학", date: "1887-12-22", desc: "독학한 천재 수학자" },
+  { name: "벤저민 프랭클린", wiki: "Benjamin Franklin", field: "과학", date: "1706-01-17", desc: "피뢰침 발명가, 미국 건국의 아버지" },
+  { name: "우장춘", wiki: "Woo Jang-choon", field: "과학", date: "1898-04-08", desc: "한국 육종학의 아버지" },
+
+  // 음악
+  { name: "프란츠 슈베르트", wiki: "Franz Schubert", field: "음악", date: "1797-01-31", desc: "가곡의 왕" },
+  { name: "안토니오 비발디", wiki: "Antonio Vivaldi", field: "음악", date: "1678-03-04", desc: "『사계』 작곡가" },
+  { name: "요하네스 브람스", wiki: "Johannes Brahms", field: "음악", date: "1833-05-07", desc: "독일 낭만주의 작곡가" },
+  { name: "프란츠 리스트", wiki: "Franz Liszt", field: "음악", date: "1811-10-22", desc: "피아노의 왕" },
+  { name: "밥 말리", wiki: "Bob Marley", field: "음악", date: "1945-02-06", desc: "레게의 전설" },
+  { name: "커트 코베인", wiki: "Kurt Cobain", field: "음악", date: "1967-02-20", desc: "너바나의 보컬" },
+  { name: "휘트니 휴스턴", wiki: "Whitney Houston", field: "음악", date: "1963-08-09", desc: "『I Will Always Love You』의 디바" },
+  { name: "데이비드 보위", wiki: "David Bowie", field: "음악", date: "1947-01-08", desc: "변신의 록스타" },
+  { name: "루이 암스트롱", wiki: "Louis Armstrong", field: "음악", date: "1901-08-04", desc: "재즈 트럼펫의 전설" },
+  { name: "윤이상", wiki: "Isang Yun", field: "음악", date: "1917-09-17", desc: "세계적인 현대음악 작곡가" },
+  { name: "김광석", wiki: "Kim Kwang-seok", field: "음악", date: "1964-01-22", desc: "『서른 즈음에』의 가수" },
+  { name: "신해철", wiki: "Shin Hae-chul", field: "음악", date: "1968-05-06", desc: "마왕이라 불린 음악가" },
+
+  // 미술
+  { name: "렘브란트", wiki: "Rembrandt", field: "미술", date: "1606-07-15", desc: "빛의 화가" },
+  { name: "구스타프 클림트", wiki: "Gustav Klimt", field: "미술", date: "1862-07-14", desc: "『키스』의 화가" },
+  { name: "살바도르 달리", wiki: "Salvador Dalí", field: "미술", date: "1904-05-11", desc: "녹아내리는 시계의 초현실주의 화가" },
+  { name: "앤디 워홀", wiki: "Andy Warhol", field: "미술", date: "1928-08-06", desc: "팝 아트의 아이콘" },
+  { name: "앙리 마티스", wiki: "Henri Matisse", field: "미술", date: "1869-12-31", desc: "색채의 마술사" },
+  { name: "오귀스트 로댕", wiki: "Auguste Rodin", field: "미술", date: "1840-11-12", desc: "『생각하는 사람』의 조각가" },
+  { name: "에드바르 뭉크", wiki: "Edvard Munch", field: "미술", date: "1863-12-12", desc: "『절규』의 화가" },
+  // 나혜석: 위키데이터(1896-04-18)는 음력 날짜를 양력처럼 적은 것 같아요. 음력 3/16 → 양력 4/28 (위키백과와 같음)
+  { name: "나혜석", wiki: "Na Hye-sok", field: "미술", date: "1896-04-28", desc: "한국 최초의 여성 서양화가" },
+  { name: "박수근", wiki: "Park Su-geun", field: "미술", date: "1914-02-21", desc: "서민의 삶을 그린 화가" },
+
+  // 영화
+  { name: "앨프리드 히치콕", wiki: "Alfred Hitchcock", field: "영화", date: "1899-08-13", desc: "서스펜스의 거장" },
+  { name: "스탠리 큐브릭", wiki: "Stanley Kubrick", field: "영화", date: "1928-07-26", desc: "『2001 스페이스 오디세이』 감독" },
+  { name: "히스 레저", wiki: "Heath Ledger", field: "영화", date: "1979-04-04", desc: "『다크 나이트』 조커 배우" },
+  { name: "로빈 윌리엄스", wiki: "Robin Williams", field: "영화", date: "1951-07-21", desc: "『죽은 시인의 사회』 배우" },
+  { name: "제임스 딘", wiki: "James Dean", field: "영화", date: "1931-02-08", desc: "『이유 없는 반항』의 청춘 스타" },
+  { name: "그레이스 켈리", wiki: "Grace Kelly", field: "영화", date: "1929-11-12", desc: "배우에서 모나코 왕비로" },
+  { name: "장국영", wiki: "Leslie Cheung", field: "영화", date: "1956-09-12", desc: "『패왕별희』 배우" },
+
+  // 문학
+  { name: "요한 볼프강 폰 괴테", wiki: "Johann Wolfgang von Goethe", field: "문학", date: "1749-08-28", desc: "『파우스트』 작가" },
+  { name: "찰스 디킨스", wiki: "Charles Dickens", field: "문학", date: "1812-02-07", desc: "『크리스마스 캐럴』 작가" },
+  { name: "오스카 와일드", wiki: "Oscar Wilde", field: "문학", date: "1854-10-16", desc: "『행복한 왕자』 작가" },
+  { name: "에드거 앨런 포", wiki: "Edgar Allan Poe", field: "문학", date: "1809-01-19", desc: "추리소설을 연 작가" },
+  { name: "버지니아 울프", wiki: "Virginia Woolf", field: "문학", date: "1882-01-25", desc: "『자기만의 방』 작가" },
+  { name: "알베르 카뮈", wiki: "Albert Camus", field: "문학", date: "1913-11-07", desc: "『이방인』 작가" },
+  { name: "헤르만 헤세", wiki: "Hermann Hesse", field: "문학", date: "1877-07-02", desc: "『데미안』 작가" },
+  { name: "루이스 캐럴", wiki: "Lewis Carroll", field: "문학", date: "1832-01-27", desc: "『이상한 나라의 앨리스』 작가" },
+  { name: "쥘 베른", wiki: "Jules Verne", field: "문학", date: "1828-02-08", desc: "『해저 2만 리』 작가" },
+  { name: "아서 코넌 도일", wiki: "Arthur Conan Doyle", field: "문학", date: "1859-05-22", desc: "셜록 홈스의 작가" },
+  { name: "박완서", wiki: "Park Wan-suh", field: "문학", date: "1931-10-20", desc: "『그 많던 싱아는 누가 다 먹었을까』 작가" },
+  { name: "황순원", wiki: "Hwang Sun-won", field: "문학", date: "1915-03-26", desc: "『소나기』 작가" },
+  { name: "백석", wiki: "Baek Seok", field: "문학", date: "1912-07-01", desc: "『나와 나타샤와 흰 당나귀』의 시인" },
+
+  // 역사
+  { name: "엘리자베스 2세", wiki: "Elizabeth II", field: "역사", date: "1926-04-21", desc: "70년을 다스린 영국 여왕" },
+  { name: "다이애나 왕세자비", wiki: "Diana, Princess of Wales", field: "역사", date: "1961-07-01", desc: "국민의 왕세자비" },
+  { name: "미하일 고르바초프", wiki: "Mikhail Gorbachev", field: "역사", date: "1931-03-02", desc: "냉전을 끝낸 소련 지도자" },
+  { name: "오토 폰 비스마르크", wiki: "Otto von Bismarck", field: "역사", date: "1815-04-01", desc: "독일을 통일한 철혈 재상" },
+  { name: "로자 파크스", wiki: "Rosa Parks", field: "역사", date: "1913-02-04", desc: "버스 좌석 양보를 거부한 인권운동가" },
+  { name: "알베르트 슈바이처", wiki: "Albert Schweitzer", field: "역사", date: "1875-01-14", desc: "아프리카의 성자라 불린 의사" },
+  { name: "프란치스코 교황", wiki: "Pope Francis", field: "역사", date: "1936-12-17", desc: "첫 남미 출신 교황" },
+  { name: "예카테리나 2세", wiki: "Catherine the Great", field: "역사", date: "1729-05-02", desc: "러시아의 여제" },
+  { name: "마리 앙투아네트", wiki: "Marie Antoinette", field: "역사", date: "1755-11-02", desc: "프랑스 혁명 때의 왕비" },
+  { name: "시몬 볼리바르", wiki: "Simón Bolívar", field: "역사", date: "1783-07-24", desc: "남미 독립의 영웅" },
+  // 토머스 제퍼슨: 율리우스력 1743-04-02 → 양력 04-13
+  { name: "토머스 제퍼슨", wiki: "Thomas Jefferson", field: "역사", date: "1743-04-13", desc: "미국 독립선언서를 쓴 대통령" },
+
+  // 탐험
+  { name: "로알 아문센", wiki: "Roald Amundsen", field: "탐험", date: "1872-07-16", desc: "남극점에 처음 간 탐험가" },
+  { name: "어니스트 섀클턴", wiki: "Ernest Shackleton", field: "탐험", date: "1874-02-15", desc: "남극에서 대원 전원을 살린 탐험가" },
+  { name: "에드먼드 힐러리", wiki: "Edmund Hillary", field: "탐험", date: "1919-07-20", desc: "에베레스트 첫 등정자" },
+
+  // 사업
+  { name: "앤드루 카네기", wiki: "Andrew Carnegie", field: "사업", date: "1835-11-25", desc: "강철왕" },
+  { name: "존 D. 록펠러", wiki: "John D. Rockefeller", field: "사업", date: "1839-07-08", desc: "석유왕" },
+  { name: "이병철", wiki: "Lee Byung-chul", field: "사업", date: "1910-02-12", desc: "삼성 창업자" },
+  { name: "혼다 소이치로", wiki: "Soichiro Honda", field: "사업", date: "1906-11-17", desc: "혼다 창업자" },
+
+  // 사상
+  { name: "르네 데카르트", wiki: "René Descartes", field: "사상", date: "1596-03-31", desc: "'나는 생각한다, 고로 존재한다'의 철학자" },
+  { name: "장자크 루소", wiki: "Jean-Jacques Rousseau", field: "사상", date: "1712-06-28", desc: "『사회계약론』의 사상가" },
+  { name: "아르투어 쇼펜하우어", wiki: "Arthur Schopenhauer", field: "사상", date: "1788-02-22", desc: "염세주의 철학자" },
+  { name: "시몬 드 보부아르", wiki: "Simone de Beauvoir", field: "사상", date: "1908-01-09", desc: "『제2의 성』의 철학자" },
+  { name: "카를 융", wiki: "Carl Jung", field: "사상", date: "1875-07-26", desc: "분석심리학의 창시자" },
+  { name: "장폴 사르트르", wiki: "Jean-Paul Sartre", field: "사상", date: "1905-06-21", desc: "실존주의 철학자" },
+
+  // 스포츠
+  { name: "베이브 루스", wiki: "Babe Ruth", field: "스포츠", date: "1895-02-06", desc: "홈런왕" },
+  { name: "제시 오언스", wiki: "Jesse Owens", field: "스포츠", date: "1913-09-12", desc: "베를린 올림픽 4관왕" },
+  { name: "아일톤 세나", wiki: "Ayrton Senna", field: "스포츠", date: "1960-03-21", desc: "F1의 전설" },
+  { name: "요한 크루이프", wiki: "Johan Cruyff", field: "스포츠", date: "1947-04-25", desc: "토털 사커의 상징" },
 ];
 
 // ===== 현재 유명인 목록 =====
@@ -187,4 +292,110 @@ const CELEBS = [
   // 문학
   { name: "한강", wiki: "Han Kang", field: "문학", date: "1970-11-27", desc: "노벨문학상 작가" },
   { name: "J. K. 롤링", wiki: "J. K. Rowling", field: "문학", date: "1965-07-31", desc: "『해리 포터』 작가" },
+
+  // ----- 2026-12-21 추가 (89명) -----
+  // 음악
+  { name: "차은우", wiki: "Cha Eun-woo", field: "음악", date: "1997-03-30", desc: "아스트로, 배우" },
+  { name: "싸이", wiki: "Psy", field: "음악", date: "1977-12-31", desc: "『강남스타일』 가수" },
+  { name: "지드래곤", wiki: "G-Dragon", field: "음악", date: "1988-08-18", desc: "빅뱅 리더" },
+  { name: "태연", wiki: "Taeyeon", field: "음악", date: "1989-03-09", desc: "소녀시대" },
+  { name: "박진영", wiki: "J. Y. Park", field: "음악", date: "1971-12-13", desc: "JYP 대표 프로듀서" },
+  { name: "보아", wiki: "BoA", field: "음악", date: "1986-11-05", desc: "아시아의 별" },
+  { name: "장원영", wiki: "Jang Won-young", field: "음악", date: "2004-08-31", desc: "아이브" },
+  { name: "성시경", wiki: "Sung Si-kyung", field: "음악", date: "1979-04-17", desc: "발라드 가수" },
+  { name: "리한나", wiki: "Rihanna", field: "음악", date: "1988-02-20", desc: "『Umbrella』 가수" },
+  { name: "아델", wiki: "Adele", field: "음악", date: "1988-05-05", desc: "『Someone Like You』 가수" },
+  { name: "두아 리파", wiki: "Dua Lipa", field: "음악", date: "1995-08-22", desc: "『Levitating』 가수" },
+  { name: "해리 스타일스", wiki: "Harry Styles", field: "음악", date: "1994-02-01", desc: "원 디렉션 출신 가수" },
+  { name: "올리비아 로드리고", wiki: "Olivia Rodrigo", field: "음악", date: "2003-02-20", desc: "『drivers license』 가수" },
+  { name: "에미넴", wiki: "Eminem", field: "음악", date: "1972-10-17", desc: "『Lose Yourself』 래퍼" },
+  { name: "더 위켄드", wiki: "The Weeknd", field: "음악", date: "1990-02-16", desc: "『Blinding Lights』 가수" },
+  { name: "폴 매카트니", wiki: "Paul McCartney", field: "음악", date: "1942-06-18", desc: "비틀스 멤버" },
+  { name: "마돈나", wiki: "Madonna", field: "음악", date: "1958-08-16", desc: "팝의 여왕" },
+  { name: "엘튼 존", wiki: "Elton John", field: "음악", date: "1947-03-25", desc: "『Your Song』 싱어송라이터" },
+  // 레이디 가가: 위키데이터에 날짜가 두 개(3/20, 3/28) 있어 위키백과의 3/28을 썼어요
+  { name: "레이디 가가", wiki: "Lady Gaga", field: "음악", date: "1986-03-28", desc: "『Shallow』 가수" },
+
+  // 영화
+  { name: "이병헌", wiki: "Lee Byung-hun", field: "영화", date: "1970-07-12", desc: "『오징어 게임』 배우" },
+  { name: "전지현", wiki: "Jun Ji-hyun", field: "영화", date: "1981-10-30", desc: "『엽기적인 그녀』 배우" },
+  { name: "송혜교", wiki: "Song Hye-kyo", field: "영화", date: "1981-11-22", desc: "『더 글로리』 배우" },
+  { name: "현빈", wiki: "Hyun Bin", field: "영화", date: "1982-09-25", desc: "『사랑의 불시착』 배우" },
+  { name: "손예진", wiki: "Son Ye-jin", field: "영화", date: "1982-01-11", desc: "『클래식』 배우" },
+  { name: "김수현", wiki: "Kim Soo-hyun", field: "영화", date: "1988-02-16", desc: "『별에서 온 그대』 배우" },
+  // 박보검: 위키데이터(1990)가 틀려 있어 위키백과의 1993-06-16을 썼어요
+  { name: "박보검", wiki: "Park Bo-gum", field: "영화", date: "1993-06-16", desc: "『응답하라 1988』 배우" },
+  { name: "수지", wiki: "Bae Suzy", field: "영화", date: "1994-10-10", desc: "가수이자 배우" },
+  { name: "김태리", wiki: "Kim Tae-ri", field: "영화", date: "1990-04-24", desc: "『미스터 션샤인』 배우" },
+  { name: "박서준", wiki: "Park Seo-joon", field: "영화", date: "1988-12-16", desc: "『이태원 클라쓰』 배우" },
+  { name: "이민호", wiki: "Lee Min-ho", field: "영화", date: "1987-06-22", desc: "『꽃보다 남자』 배우" },
+  { name: "하정우", wiki: "Ha Jung-woo", field: "영화", date: "1978-03-11", desc: "『추격자』 배우" },
+  { name: "황정민", wiki: "Hwang Jung-min", field: "영화", date: "1970-09-01", desc: "『국제시장』 배우" },
+  { name: "전도연", wiki: "Jeon Do-yeon", field: "영화", date: "1973-02-11", desc: "칸 여우주연상 배우" },
+  { name: "김혜수", wiki: "Kim Hye-soo", field: "영화", date: "1970-09-05", desc: "『타짜』 배우" },
+  { name: "송중기", wiki: "Song Joong-ki", field: "영화", date: "1985-09-19", desc: "『태양의 후예』 배우" },
+  { name: "공효진", wiki: "Gong Hyo-jin", field: "영화", date: "1980-04-04", desc: "『동백꽃 필 무렵』 배우" },
+  { name: "강동원", wiki: "Gang Dong-won", field: "영화", date: "1981-01-18", desc: "『전우치』 배우" },
+  { name: "손석구", wiki: "Son Suk-ku", field: "영화", date: "1983-02-07", desc: "『나의 해방일지』 배우" },
+  { name: "이준호", wiki: "Lee Jun-ho (singer)", field: "영화", date: "1990-01-25", desc: "2PM, 배우" },
+  { name: "김고은", wiki: "Kim Go-eun", field: "영화", date: "1991-07-02", desc: "『파묘』 배우" },
+  { name: "변우석", wiki: "Byeon Woo-seok", field: "영화", date: "1991-10-31", desc: "『선재 업고 튀어』 배우" },
+  { name: "정호연", wiki: "Jung Ho-yeon", field: "영화", date: "1994-06-23", desc: "『오징어 게임』 배우" },
+  { name: "브래드 피트", wiki: "Brad Pitt", field: "영화", date: "1963-12-18", desc: "『파이트 클럽』 배우" },
+  { name: "안젤리나 졸리", wiki: "Angelina Jolie", field: "영화", date: "1975-06-04", desc: "『툼 레이더』 배우" },
+  { name: "조니 뎁", wiki: "Johnny Depp", field: "영화", date: "1963-06-09", desc: "『캐리비안의 해적』 배우" },
+  { name: "스칼렛 요한슨", wiki: "Scarlett Johansson", field: "영화", date: "1984-11-22", desc: "블랙 위도우 배우" },
+  { name: "로버트 다우니 주니어", wiki: "Robert Downey Jr.", field: "영화", date: "1965-04-04", desc: "『아이언맨』 배우" },
+  { name: "제니퍼 로런스", wiki: "Jennifer Lawrence", field: "영화", date: "1990-08-15", desc: "『헝거 게임』 배우" },
+  { name: "마고 로비", wiki: "Margot Robbie", field: "영화", date: "1990-07-02", desc: "『바비』 배우" },
+  { name: "젠데이아", wiki: "Zendaya", field: "영화", date: "1996-09-01", desc: "『듄』 배우" },
+  { name: "라이언 고슬링", wiki: "Ryan Gosling", field: "영화", date: "1980-11-12", desc: "『라라랜드』 배우" },
+  { name: "엠마 스톤", wiki: "Emma Stone", field: "영화", date: "1988-11-06", desc: "『라라랜드』 배우" },
+  { name: "메릴 스트립", wiki: "Meryl Streep", field: "영화", date: "1949-06-22", desc: "『악마는 프라다를 입는다』 배우" },
+  { name: "덴젤 워싱턴", wiki: "Denzel Washington", field: "영화", date: "1954-12-28", desc: "아카데미상을 두 번 받은 배우" },
+  { name: "모건 프리먼", wiki: "Morgan Freeman", field: "영화", date: "1937-06-01", desc: "『쇼생크 탈출』 배우" },
+  { name: "성룡", wiki: "Jackie Chan", field: "영화", date: "1954-04-07", desc: "액션 배우" },
+  { name: "양조위", wiki: "Tony Leung Chiu-wai", field: "영화", date: "1962-06-27", desc: "『화양연화』 배우" },
+  { name: "크리스토퍼 놀란", wiki: "Christopher Nolan", field: "영화", date: "1970-07-30", desc: "『인터스텔라』 감독" },
+  { name: "제임스 캐머런", wiki: "James Cameron", field: "영화", date: "1954-08-16", desc: "『타이타닉』, 『아바타』 감독" },
+  { name: "신카이 마코토", wiki: "Makoto Shinkai", field: "영화", date: "1973-02-09", desc: "『너의 이름은.』 감독" },
+
+  // 문학
+  { name: "무라카미 하루키", wiki: "Haruki Murakami", field: "문학", date: "1949-01-12", desc: "『노르웨이의 숲』 작가" },
+  { name: "스티븐 킹", wiki: "Stephen King", field: "문학", date: "1947-09-21", desc: "공포소설의 제왕" },
+  { name: "김영하", wiki: "Kim Young-ha", field: "문학", date: "1968-11-11", desc: "『살인자의 기억법』 작가" },
+
+  // 역사
+  { name: "말랄라 유사프자이", wiki: "Malala Yousafzai", field: "역사", date: "1997-07-12", desc: "최연소 노벨 평화상 수상자" },
+
+  // 사업
+  { name: "손정의", wiki: "Masayoshi Son", field: "사업", date: "1957-08-11", desc: "소프트뱅크 창업자" },
+  { name: "팀 쿡", wiki: "Tim Cook", field: "사업", date: "1960-11-01", desc: "애플 CEO" },
+  { name: "이재용", wiki: "Lee Jae-yong (businessman)", field: "사업", date: "1968-06-23", desc: "삼성전자 회장" },
+
+  // 스포츠
+  { name: "이정후", wiki: "Lee Jung-hoo", field: "스포츠", date: "1998-08-20", desc: "메이저리그 외야수" },
+  { name: "김하성", wiki: "Kim Ha-seong", field: "스포츠", date: "1995-10-17", desc: "메이저리그 내야수" },
+  { name: "황희찬", wiki: "Hwang Hee-chan", field: "스포츠", date: "1996-01-26", desc: "축구 국가대표 공격수" },
+  { name: "박세리", wiki: "Pak Se-ri", field: "스포츠", date: "1977-09-28", desc: "한국 골프의 전설" },
+  { name: "안세영", wiki: "An Se-young", field: "스포츠", date: "2002-02-05", desc: "올림픽 금메달 배드민턴 선수" },
+  { name: "신유빈", wiki: "Shin Yu-bin", field: "스포츠", date: "2004-07-05", desc: "탁구 국가대표" },
+  { name: "황선우", wiki: "Hwang Sun-woo", field: "스포츠", date: "2003-05-21", desc: "수영 국가대표" },
+  { name: "추신수", wiki: "Choo Shin-soo", field: "스포츠", date: "1982-07-13", desc: "메이저리그 출신 타자" },
+  { name: "박찬호", wiki: "Park Chan-ho", field: "스포츠", date: "1973-06-30", desc: "코리안 특급 투수" },
+  { name: "네이마르", wiki: "Neymar", field: "스포츠", date: "1992-02-05", desc: "브라질 축구 스타" },
+  { name: "킬리안 음바페", wiki: "Kylian Mbappé", field: "스포츠", date: "1998-12-20", desc: "프랑스 축구 스타" },
+  { name: "엘링 홀란", wiki: "Erling Haaland", field: "스포츠", date: "2000-07-21", desc: "골 넣는 기계" },
+  { name: "스테픈 커리", wiki: "Stephen Curry", field: "스포츠", date: "1988-03-14", desc: "3점 슛의 혁명" },
+  { name: "세리나 윌리엄스", wiki: "Serena Williams", field: "스포츠", date: "1981-09-26", desc: "테니스 여제" },
+  { name: "라파엘 나달", wiki: "Rafael Nadal", field: "스포츠", date: "1986-06-03", desc: "클레이 코트의 왕" },
+  { name: "노바크 조코비치", wiki: "Novak Djokovic", field: "스포츠", date: "1987-05-22", desc: "테니스 메이저 최다 우승" },
+  { name: "타이거 우즈", wiki: "Tiger Woods", field: "스포츠", date: "1975-12-30", desc: "골프 황제" },
+  { name: "마이클 펠프스", wiki: "Michael Phelps", field: "스포츠", date: "1985-06-30", desc: "올림픽 금메달 23개" },
+  { name: "마이클 조던", wiki: "Michael Jordan", field: "스포츠", date: "1963-02-17", desc: "농구의 신" },
+  { name: "데이비드 베컴", wiki: "David Beckham", field: "스포츠", date: "1975-05-02", desc: "프리킥의 달인" },
+
+  // 방송
+  { name: "데이비드 애튼버러", wiki: "David Attenborough", field: "방송", date: "1926-05-08", desc: "자연 다큐멘터리의 목소리" },
+  { name: "미스터비스트", wiki: "MrBeast", field: "방송", date: "1998-05-07", desc: "유튜버" },
 ];
