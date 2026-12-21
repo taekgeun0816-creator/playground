@@ -213,19 +213,156 @@ function reasonChips(reasons) {
   return `<div class="chips">${reasons.map((r) => `<span class="chip${r.strong ? " is-strong" : ""}">${r.text}</span>`).join("")}</div>`;
 }
 
+// ===== 사진 (영어 위키백과에서 자유 이용 사진만 불러와요) =====
+const Photos = (() => {
+  const API = "https://en.wikipedia.org/w/api.php";
+  const cache = new Map(); // 위키 제목 → { src, file, credit } 또는 null(사진 없음)
+
+  const textOf = (html) => (new DOMParser().parseFromString(html || "", "text/html").body.textContent || "").trim();
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  // 위키미디어 서버(upload. / thumb. 등)에서 오는 https 주소만 사진으로 써요
+  const isWikimedia = (src) => {
+    try {
+      const u = new URL(src);
+      return u.protocol === "https:" && (u.hostname === "wikimedia.org" || u.hostname.endsWith(".wikimedia.org"));
+    } catch { return false; }
+  };
+
+  async function query(params) {
+    const u = new URL(API);
+    const all = { action: "query", format: "json", formatversion: "2", origin: "*", ...params };
+    Object.entries(all).forEach(([k, v]) => u.searchParams.set(k, v));
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`위키백과 응답 ${r.status}`);
+    return r.json();
+  }
+
+  // from → to 이름 바꿈 목록(정규화, 넘겨주기)을 따라가요
+  const follow = (q) => {
+    const map = {};
+    [...(q.normalized || []), ...(q.redirects || [])].forEach((n) => (map[n.from] = n.to));
+    return (t) => { let k = t; for (let i = 0; i < 5 && map[k]; i++) k = map[k]; return k; };
+  };
+
+  async function load(titles) {
+    const need = [...new Set(titles)].filter((t) => t && !cache.has(t));
+    if (!need.length) return;
+
+    // 1) 문서 대표 사진 (pilicense=free: 자유 이용 사진만)
+    const j = await query({ redirects: "1", prop: "pageimages", piprop: "thumbnail|name", pithumbsize: "320", pilicense: "free", titles: need.join("|") });
+    const go = follow(j.query);
+    const pages = Object.fromEntries(j.query.pages.map((p) => [p.title, p]));
+    const byFile = {};
+    need.forEach((t) => {
+      const p = pages[go(t)];
+      const src = p?.thumbnail?.source;
+      if (src && isWikimedia(src) && p.pageimage) {
+        const file = `File:${p.pageimage}`;
+        cache.set(t, { src, file, credit: null });
+        (byFile[file] ||= []).push(t);
+      } else {
+        cache.set(t, null);
+      }
+    });
+
+    // 2) 사진 출처 (찍은 사람, 라이선스)
+    const files = Object.keys(byFile);
+    if (!files.length) return;
+    try {
+      const m = await query({ prop: "imageinfo", iiprop: "extmetadata|url", iiextmetadatafilter: "Artist|LicenseShortName", titles: files.join("|") });
+      const goF = follow(m.query);
+      const info = Object.fromEntries(m.query.pages.map((p) => [p.title, p.imageinfo?.[0]]));
+      files.forEach((f) => {
+        const ii = info[goF(f)];
+        if (!ii) return;
+        const meta = ii.extmetadata || {};
+        const credit = {
+          artist: cut(textOf(meta.Artist?.value) || "작가 미상", 40),
+          license: textOf(meta.LicenseShortName?.value) || "자유 이용",
+          url: (ii.descriptionurl || "").startsWith("https://") ? ii.descriptionurl : "",
+        };
+        byFile[f].forEach((t) => (cache.get(t).credit = credit));
+      });
+    } catch (e) {
+      console.warn("[photos] 출처 정보를 불러오지 못했어요.", e);
+    }
+  }
+
+  // root 안의 [data-wiki] 자리에 사진을 넣고, 출처 목록을 채워요
+  async function fill(root, creditsBox) {
+    const slots = [...root.querySelectorAll("[data-wiki]")];
+    try {
+      await load(slots.map((s) => s.dataset.wiki));
+    } catch (e) {
+      console.warn("[photos] 사진을 불러오지 못했어요. 이름 첫 글자로 보여 줄게요.", e);
+      return;
+    }
+
+    slots.forEach((slot) => {
+      const info = cache.get(slot.dataset.wiki);
+      if (!info || slot.querySelector("img")) return;
+      const img = new Image();
+      img.alt = "";
+      img.decoding = "async";
+      img.addEventListener("load", () => img.classList.add("is-loaded"));
+      img.addEventListener("error", () => img.remove());
+      img.src = info.src;
+      slot.appendChild(img);
+    });
+
+    if (!creditsBox) return;
+    const list = creditsBox.querySelector("ul");
+    list.textContent = "";
+    const shown = new Set();
+    slots.forEach((slot) => {
+      const t = slot.dataset.wiki;
+      const info = cache.get(t);
+      if (!info || shown.has(t)) return;
+      shown.add(t);
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "credit-name";
+      name.textContent = slot.dataset.name;
+      li.appendChild(name);
+      const c = info.credit;
+      const text = c ? `${c.artist} · ${c.license}` : "위키미디어 공용";
+      const link = document.createElement(c?.url ? "a" : "span");
+      link.textContent = text;
+      if (c?.url) { link.href = c.url; link.target = "_blank"; link.rel = "noopener"; }
+      li.appendChild(link);
+      list.appendChild(li);
+    });
+    creditsBox.hidden = shown.size === 0;
+  }
+
+  return { fill };
+})();
+
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+// 사진 자리: 사진이 오기 전(또는 못 불러오면)에는 이름 첫 글자가 보여요
+function avatar(person, size) {
+  return `<span class="avatar avatar-${size}" data-wiki="${esc(person.wiki || "")}" data-name="${esc(person.name)}" aria-hidden="true"><span>${esc(person.name[0])}</span></span>`;
+}
+
 function heroCard(kind, best, others) {
   const p = best.pillars;
   return `
     <article class="hero-card">
-      <p class="hero-kind">${kind}</p>
-      <div class="hero-score"><b>${best.score}</b><span>% 닮음</span></div>
+      <div class="hero-top">
+        ${avatar(best, "lg")}
+        <div>
+          <p class="hero-kind">${kind}</p>
+          <div class="hero-score"><b>${best.score}</b><span>% 닮음</span></div>
+        </div>
+      </div>
       <h3 class="hero-name">${best.name}</h3>
       <p class="hero-desc">${best.desc}</p>
       <p class="hero-meta">${best.field} · ${best.y}.${best.m}.${best.d} · <span class="mono">${hanja(p.day)} ${hanja(p.month)} ${hanja(p.year)}</span></p>
       ${reasonChips(best.reasons)}
       <div class="runners">
         <p class="runners-title">이 사람들도 닮았어요</p>
-        <ol>${others.map((o) => `<li><span class="r-name">${o.name}</span><span class="r-desc">${o.desc}</span><span class="r-score">${o.score}%</span></li>`).join("")}</ol>
+        <ol>${others.map((o) => `<li>${avatar(o, "sm")}<span class="r-name">${o.name}</span><span class="r-desc">${o.desc}</span><span class="r-score">${o.score}%</span></li>`).join("")}</ol>
       </div>
     </article>`;
 }
@@ -247,7 +384,7 @@ function breakdown(kind, me, best, total) {
   return `
     <article class="bd">
       <p class="bd-kind">${kind}</p>
-      <h4 class="bd-name">${best.name} <span>${total}명 중 1등</span></h4>
+      <h4 class="bd-name">${avatar(best, "sm")}${best.name} <span>${total}명 중 1등</span></h4>
       <table class="bd-table">
         <thead><tr><th></th><th>나</th><th>${best.name}</th><th>점수</th></tr></thead>
         <tbody>
@@ -328,8 +465,14 @@ function render(me, past, now) {
 
     <section>
       <p class="note">재미로 보는 결과예요. 위인과 유명인은 태어난 시간을 대부분 몰라서 연·월·일 세 기둥만 비교했어요.${me.pillars.hour ? " 내 시주는 한국 표준시에서 30분을 빼고 계산했어요." : ""}</p>
+      <details class="credits" id="credits" hidden>
+        <summary>사진 출처</summary>
+        <p class="credits-lead">사진은 영어 위키백과에 실린 자유 이용 사진이에요. 찍은 사람과 라이선스를 누르면 원본 페이지로 가요.</p>
+        <ul></ul>
+      </details>
     </section>
   `;
+  Photos.fill($("result"), $("credits"));
   $("result").hidden = false;
   $("result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
