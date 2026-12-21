@@ -213,6 +213,10 @@ a.card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
 .card-thumb > span[aria-hidden] { transition: transform 0.3s ease; }
 .card:hover .card-thumb > span[aria-hidden] { transform: scale(1.08) rotate(-4deg); }
 
+/* 그림 썸네일: 칸을 꽉 채우고, 올리면 살짝 커져요 */
+.thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform 0.3s ease; }
+.card:hover .thumb-img { transform: scale(1.06); }
+
 .badge {
   position: absolute;
   top: 10px;

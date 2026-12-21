@@ -3,6 +3,7 @@
 //   id:    영어 소문자 이름 (좋아요 숫자를 저장할 때 써요. 한 번 정하면 바꾸지 마세요)
 //   link:  작업 폴더 주소 (예: "saju/"). 아직 준비 중이면 비워 두세요.
 //   color: 카드 썸네일 색 (아래 COLORS 중 하나)
+//   thumb: 썸네일 그림 주소 (있으면 icon 대신 그림이 나와요)
 const WORKS = [
   {
     id: "saju",
@@ -11,6 +12,7 @@ const WORKS = [
     category: "운세",
     tags: ["사주", "위인", "닮은꼴"],
     icon: "命",
+    thumb: "saju/thumb.svg",
     color: "purple",
     link: "saju/",
   },
@@ -96,7 +98,7 @@ function renderCards() {
     card.innerHTML = `
       <div class="card-thumb" style="--tint:${c.tint};--ink:${c.ink}">
         ${soon ? '<span class="badge">준비 중</span>' : ""}
-        <span aria-hidden="true">${w.icon}</span>
+        ${w.thumb ? `<img class="thumb-img" src="${w.thumb}" alt="" aria-hidden="true">` : `<span aria-hidden="true">${w.icon}</span>`}
       </div>
       <div class="card-body">
         <h3 class="card-title">${w.title}</h3>
