@@ -112,7 +112,8 @@ function compare(me, person) {
   pts.el = { p: elP, why: `개수 차이 ${diff}개 → 25 × (1 − ${diff}/12)` };
   if (diff <= 2) reasons.push({ text: "오행 분포가 비슷해요" });
 
-  if (me.solar.m === person.m && me.solar.d === person.d) {
+  // 1582년 이전 날짜는 율리우스력이라 양력 생일과 비교하지 않아요
+  if (person.y > 1582 && me.solar.m === person.m && me.solar.d === person.d) {
     reasons.push({ text: "생일이 같아요", strong: true });
   }
 
@@ -245,14 +246,18 @@ const Photos = (() => {
   };
 
   async function load(titles) {
-    const need = [...new Set(titles)].filter((t) => t && !cache.has(t));
-    if (!need.length) return;
+    const all = [...new Set(titles)].filter((t) => t && !cache.has(t));
+    if (!all.length) return;
+    const byFile = {};
+    // "File:..."은 문서 대표 사진이 없어 위키미디어 공용의 그림·사진을 직접 고른 경우예요
+    all.filter((t) => t.startsWith("File:")).forEach((f) => { cache.set(f, null); (byFile[f] ||= []).push(f); });
+    const need = all.filter((t) => !t.startsWith("File:"));
 
     // 1) 문서 대표 사진 (pilicense=free: 자유 이용 사진만)
+    if (need.length) {
     const j = await query({ redirects: "1", prop: "pageimages", piprop: "thumbnail|name", pithumbsize: "320", pilicense: "free", titles: need.join("|") });
     const go = follow(j.query);
     const pages = Object.fromEntries(j.query.pages.map((p) => [p.title, p]));
-    const byFile = {};
     need.forEach((t) => {
       const p = pages[go(t)];
       const src = p?.thumbnail?.source;
@@ -264,18 +269,24 @@ const Photos = (() => {
         cache.set(t, null);
       }
     });
+    }
 
     // 2) 사진 출처 (찍은 사람, 라이선스)
     const files = Object.keys(byFile);
     if (!files.length) return;
     try {
-      const m = await query({ prop: "imageinfo", iiprop: "extmetadata|url", iiextmetadatafilter: "Artist|LicenseShortName", titles: files.join("|") });
+      const m = await query({ prop: "imageinfo", iiprop: "extmetadata|url", iiurlwidth: "320", iiextmetadatafilter: "Artist|LicenseShortName", titles: files.join("|") });
       const goF = follow(m.query);
       const info = Object.fromEntries(m.query.pages.map((p) => [p.title, p.imageinfo?.[0]]));
       files.forEach((f) => {
         const ii = info[goF(f)];
         if (!ii) return;
         const meta = ii.extmetadata || {};
+        // 직접 고른 그림은 여기서 작은 그림 주소를 받아요
+        if (byFile[f].some((t) => t === f)) {
+          if (ii.thumburl && isWikimedia(ii.thumburl)) cache.set(f, { src: ii.thumburl, file: f, credit: null });
+          else return;
+        }
         const credit = {
           artist: cut(textOf(meta.Artist?.value) || "작가 미상", 40),
           license: textOf(meta.LicenseShortName?.value) || "자유 이용",
@@ -340,9 +351,15 @@ const Photos = (() => {
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
+// 음력으로 기록된 옛 인물은 음력 생일을 보여 줘요
+function birthText(p) {
+  if (p.lunar) { const [y, m, d] = p.lunar.split("-").map(Number); return `음력 ${y}.${m}.${d}`; }
+  return `${p.y}.${p.m}.${p.d}`;
+}
+
 // 사진 자리: 사진이 오기 전(또는 못 불러오면)에는 이름 첫 글자가 보여요
 function avatar(person, size) {
-  return `<span class="avatar avatar-${size}" data-wiki="${esc(person.wiki || "")}" data-name="${esc(person.name)}" aria-hidden="true"><span>${esc(person.name[0])}</span></span>`;
+  return `<span class="avatar avatar-${size}" data-wiki="${esc(person.img ? `File:${person.img}` : person.wiki || "")}" data-name="${esc(person.name)}" aria-hidden="true"><span>${esc(person.name[0])}</span></span>`;
 }
 
 // 역사 속 인물의 생애 (lives.js)
@@ -372,7 +389,7 @@ function heroCard(kind, best, others) {
       </div>
       <h3 class="hero-name">${best.name}</h3>
       <p class="hero-desc">${best.desc}</p>
-      <p class="hero-meta">${best.field} · ${best.y}.${best.m}.${best.d} · <span class="mono">${hanja(p.day)} ${hanja(p.month)} ${hanja(p.year)}</span></p>
+      <p class="hero-meta">${best.field} · ${birthText(best)} · <span class="mono">${hanja(p.day)} ${hanja(p.month)} ${hanja(p.year)}</span></p>
       ${reasonChips(best.reasons)}
       ${lifeTimeline(best)}
       <div class="runners">
