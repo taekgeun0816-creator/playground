@@ -135,7 +135,8 @@ function prepare(list) {
 function rank(me, list) {
   return list
     .map((p) => compare(me, p))
-    .sort((x, y) => y.score - x.score || x.name.localeCompare(y.name, "ko"));
+    // 반올림한 %가 아니라 원래 점수(raw)로 정렬해요 (둘 다 72%여도 65.0점이 64.8점보다 앞)
+    .sort((x, y) => y.raw - x.raw || x.name.localeCompare(y.name, "ko"));
 }
 
 // ===== 입력 처리 =====
@@ -148,6 +149,32 @@ function showError(msg) {
   errorBox.hidden = !msg;
 }
 
+const THIS_YEAR = new Date().getFullYear();
+
+// 그 날짜·시각에 한국 시계가 UTC보다 몇 분 빨랐는지 (브라우저의 시간대 기록을 써요)
+// 예: 지금은 540(UTC+9), 1988년 여름 서머타임은 600, 1954~1961년은 510
+function seoulOffsetMinutes(y, m, d, hh, mm) {
+  try {
+    const at = new Date(Date.UTC(y, m - 1, d, hh - 9, mm)); // UTC+9라고 보고 잡은 순간
+    const name = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", timeZoneName: "longOffset" })
+      .formatToParts(at).find((p) => p.type === "timeZoneName").value; // 예: "GMT+10:00"
+    const [, sign, h, min = "0"] = name.match(/GMT([+-])(\d+)(?::(\d+))?/);
+    return (sign === "-" ? -1 : 1) * (Number(h) * 60 + Number(min));
+  } catch {
+    return 540; // 시간대 정보를 못 읽는 오래된 브라우저는 지금 기준으로 계산해요
+  }
+}
+
+// 결과 아래 안내 문구: 시간을 얼마나 빼고 계산했는지
+function shiftNote(shift) {
+  if (shift == null) return "";
+  if (shift === 30) return " 내 시주는 한국 표준시에서 30분을 빼고 계산했어요.";
+  if (shift === 0) return " 태어난 때는 한국 표준시가 지금과 달라서(실제 태양 시간과 같아서) 시간을 빼지 않고 계산했어요.";
+  const h = Math.floor(shift / 60), m = shift % 60;
+  const amount = [h && `${h}시간`, m && `${m}분`].filter(Boolean).join(" ");
+  return ` 태어난 때가 서머타임 기간이라 ${amount}을 빼고 계산했어요.`;
+}
+
 function readInput() {
   const cal = form.cal.value;
   const leap = $("leap").checked;
@@ -156,7 +183,7 @@ function readInput() {
   const time = $("time").value;
 
   if (!y || !m || !d) return { error: "태어난 연도, 월, 일을 모두 넣어 주세요." };
-  if (y < 1900 || y > 2026) return { error: "연도는 1900년부터 2026년까지 넣을 수 있어요." };
+  if (y < 1900 || y > THIS_YEAR) return { error: `연도는 1900년부터 ${THIS_YEAR}년까지 넣을 수 있어요.` };
   if (m < 1 || m > 12) return { error: "월은 1부터 12 사이로 넣어 주세요." };
   if (!noTime && !time) return { error: "태어난 시간을 넣거나 '시간을 몰라요'를 체크해 주세요." };
 
@@ -174,14 +201,19 @@ function readInput() {
     solar = { y, m, d };
   }
 
-  // 한국 표준시는 실제 태양 시간보다 약 30분 빨라서, 사주에서는 보통 30분을 빼고 계산해요.
-  let pillars;
+  // 아직 오지 않은 날짜 (음력 연말은 양력으로 다음 해가 되기도 해요)
+  if (Date.UTC(solar.y, solar.m - 1, solar.d) > Date.now()) return { error: "아직 오지 않은 날짜예요. 다시 확인해 주세요." };
+
+  // 사주는 한국의 실제 태양 시간(동경 127.5도, UTC+8:30)으로 봐요.
+  // 지금 한국 시계(UTC+9)는 30분 빠르지만, 표준시가 달랐던 때나 서머타임 기간에는 빼야 하는 시간이 달라요.
+  let pillars, shift = null;
   if (noTime) {
     pillars = calcPillars(solar.y, solar.m, solar.d, 12, 0);
     pillars.hour = null;
   } else {
     const [hh, mm] = time.split(":").map(Number);
-    const t = new Date(Date.UTC(solar.y, solar.m - 1, solar.d, hh, mm) - 30 * 60000);
+    shift = seoulOffsetMinutes(solar.y, solar.m, solar.d, hh, mm) - 510;
+    const t = new Date(Date.UTC(solar.y, solar.m - 1, solar.d, hh, mm) - shift * 60000);
     pillars = calcPillars(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes());
     // 날짜 기둥은 입력한 날짜 기준으로 유지해요 (보정 때문에 자정 직후 출생이 전날로 넘어가지 않도록).
     if (t.getUTCDate() !== solar.d) {
@@ -191,7 +223,7 @@ function readInput() {
   }
 
   return {
-    solar, pillars,
+    solar, pillars, shift,
     counts3: elementCounts([pillars.year, pillars.month, pillars.day]),
     counts: elementCounts([pillars.year, pillars.month, pillars.day, pillars.hour].filter(Boolean)),
   };
@@ -621,7 +653,7 @@ function render(me, past, now) {
     ${explain(me, past, now)}
 
     <section>
-      <p class="note">재미로 보는 결과예요. 위인과 유명인은 태어난 시간을 대부분 몰라서 연·월·일 세 기둥만 비교했어요.${me.pillars.hour ? " 내 시주는 한국 표준시에서 30분을 빼고 계산했어요." : ""}</p>
+      <p class="note">재미로 보는 결과예요. 위인과 유명인은 태어난 시간을 대부분 몰라서 연·월·일 세 기둥만 비교했어요.${shiftNote(me.shift)}</p>
       <details class="credits" id="credits" hidden>
         <summary>사진 출처</summary>
         <p class="credits-lead">사진은 영어 위키백과에 실린 자유 이용 사진이에요. 찍은 사람과 라이선스를 누르면 원본 페이지로 가요.</p>
@@ -648,6 +680,7 @@ if (typeof Solar === "undefined") {
   $("noTime").addEventListener("change", (e) => {
     $("time").disabled = e.target.checked;
   });
+  $("y").max = THIS_YEAR;
   form.addEventListener("input", () => showError(""));
 
   form.addEventListener("submit", (e) => {
