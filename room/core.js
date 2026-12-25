@@ -29,11 +29,14 @@ export const TYPES = {
   lamp: { name: "스탠드", w: 36, d: 36, h: 150, open: 0, fin: "ink" },
   plant: { name: "화분", w: 45, d: 45, h: 110, open: 0, fin: "clay" },
   rug: { name: "러그", w: 200, d: 140, h: 1, open: 0, fin: "cream" },
-  box: { name: "그 밖의 가구", w: 60, d: 60, h: 60, open: 0, fin: "oat" },
+  box: { name: "그 밖의 가구", w: 60, d: 60, h: 60, open: 0, fin: "ivory" },
 };
 
 export const DOOR_MIN = 50; // 이보다 좁으면 문을 잘못 잰 것으로 봐요
 export const LIMITS = { room: [80, 2000], height: [150, 600], item: [1, 600], open: [0, 200] };
+
+// 가구 종류마다 말이 되는 가장 작은 크기. 3.5처럼 m로 적은 값을 걸러 내요.
+export const minSize = (type, k) => (type !== "box" && TYPES[type][k] >= 30 ? 10 : LIMITS.item[0]);
 
 export const round1 = (n) => Math.round(n * 10) / 10;
 export const fmt = (n) => String(round1(n));
@@ -587,6 +590,7 @@ export function findSpot(state, it) {
 // 돌려주는 값: { id, name, x, z, r, 그리고 cm·way(옮기기) | turn(돌리기) | spot(빈자리) }, 못 찾으면 null, 방보다 크면 { big }
 export function suggest(state, issue) {
   if (issue.level !== "bad" || !issue.ids.length) return null;
+  if (NOTFIT.test(issue.text)) return null; // 옮겨서 풀 수 없어요
   const WORDS = ["등받이", "넘어가요", "천장", "겹쳐요", "필요한데", "열리다가", "막아요"];
   const kind = (i) => {
     const k = WORDS.find((x) => i.text.includes(x)) || "";
@@ -643,6 +647,111 @@ export function suggest(state, issue) {
   return null;
 }
 
+// 가구 전체를 다시 놓아서 안 맞는 곳을 모두 없애요.
+// 벽에 붙는 자리들을 미리 골라 두고, 큰 가구부터 순서를 바꿔 가며 맞춰 봐요.
+// 돌려주는 값: { places: [{ id, x, z, r }] }, 못 찾으면 { drop: 빼면 되는 가구 } 또는 null
+const NOTFIT = /천장보다/;
+export function arrange(state, limit = 1200) {
+  const { w: W, d: D, h: H } = state.room;
+  const now = () => performance.now();
+  const swings = state.open.map((o) => (o.kind === "door" && o.swing !== "in"
+    ? [[0, 0], [o.w, 0], [o.w, 20], [0, 20]].map(([a, b]) => wallPoint(state.room, o.side, o.pos + a, b)) : doorSwing(state.room, o))).filter(Boolean);
+  const rect = (poly) => {
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  };
+  const hit = (a, b) => a && b && a[0] < b[1] - EPS && b[0] < a[1] - EPS && a[2] < b[3] - EPS && b[2] < a[3] - EPS;
+  const inside = (q) => q[0] > -EPS && q[1] < W + EPS && q[2] > -EPS && q[3] < D + EPS;
+  const colRects = state.cols.map((c) => ({ q: rect(colPoly(c)), h: c.h }));
+
+  // 다른 가구가 없을 때 놓을 수 있는 자리들
+  const spotsOf = (it) => {
+    const out = [], seen = new Set();
+    const put = (x, z, r, home) => {
+      const t = { ...it, x, z, r }, poly = itemPoly(t), q = rect(poly);
+      const key = [round1(x), round1(z), r].join();
+      if (seen.has(key) || !inside(q)) return;
+      seen.add(key);
+      const zone = openZone(t), qz = zone && rect(zone);
+      if (qz && !inside(qz)) return;
+      if (colRects.some((c) => it.e < c.h - EPS && (hit(q, c.q) || hit(qz, c.q)))) return;
+      if (it.e < 200 && swings.some((s) => overlap(poly, s))) return;
+      const dark = it.e + it.h > 90 && state.open.some((o) => o.kind === "window" && it.e + it.h > o.sill + 10 && nearWall(state.room, poly, o));
+      out.push({ x, z, r, q, qz, home, pen: (dark ? 1 : 0) + (home ? -1 : 0) });
+    };
+    if (it.r % 90 === 0) put(it.x, it.z, it.r, true);
+    for (const r of [0, 90, 180, 270]) {
+      const [hx, hz] = half({ ...it, r });
+      const xs = [], zs = [];
+      for (let x = hx; x <= W - hx + EPS; x += 10) xs.push(x);
+      for (let z = hz; z <= D - hz + EPS; z += 10) zs.push(z);
+      xs.push(W - hx);
+      zs.push(D - hz);
+      for (const x of xs) for (const z of zs) {
+        // 등이나 옆이 벽에 붙는 자리만 봐요
+        const back = { 0: z - hz, 180: D - hz - z, 270: x - hx, 90: W - hx - x }[r];
+        const side = r % 180 ? Math.min(z - hz, D - hz - z) : Math.min(x - hx, W - hx - x);
+        if (back < 0.1 || (it.type === "bed" && side < 0.1)) put(x, z, r, false);
+      }
+    }
+    return out;
+  };
+
+  const solve = (items, until) => {
+    const loose = items.filter((i) => !flat(i) && !isChair(i));
+    const chairs = items.filter(isChair);
+    const spots = new Map(loose.map((i) => [i.id, spotsOf(i)]));
+    if ([...spots.values()].some((s) => !s.length)) return null;
+    let seed = 7, best = null, found = 0;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let round = 0; round < 20000 && now() < until && found < 12; round++) {
+      const order = loose.map((i) => ({ i, k: i.w * i.d * (round ? 0.5 + rnd() : 1) })).sort((a, b) => b.k - a.k).map((o) => o.i);
+      const placed = [];
+      for (const it of order) {
+        const top = it.e + it.h;
+        const ok = spots.get(it.id).filter((s) => placed.every((p) => !sameLevel(it.e, top, p.it.e, p.it.e + p.it.h)
+          || !(hit(s.q, p.s.q) || hit(s.qz, p.s.q) || hit(s.q, p.s.qz))));
+        if (!ok.length) break;
+        // 다른 가구나 벽 모서리에 붙는 자리를 조금 더 자주 골라요
+        const score = (s) => s.pen + rnd() * 2 - (s.q[0] < 1 || s.q[1] > W - 1 ? 0.5 : 0) - (s.q[2] < 1 || s.q[3] > D - 1 ? 0.5 : 0);
+        let pickd = ok[0], low = Infinity;
+        for (const s of ok) {
+          const v = score(s);
+          if (v < low) { low = v; pickd = s; }
+        }
+        placed.push({ it, s: pickd });
+      }
+      if (placed.length < loose.length) continue;
+      const trial = { ...state, items: items.filter(flat).map((i) => ({ ...i })) };
+      for (const { it, s } of placed) trial.items.push({ ...it, x: s.x, z: s.z, r: s.r });
+      for (const ch of chairs) {
+        const t = { ...ch };
+        findSpot(trial, t);
+        trial.items.push(t);
+      }
+      let list = check(trial, true);
+      if (list.some((i) => i.level === "bad" && !NOTFIT.test(i.text))) continue;
+      list = check(trial);
+      if (list.some((i) => i.level === "bad" && !NOTFIT.test(i.text))) continue;
+      found++;
+      const cost = list.length * 3 + placed.filter((p) => !p.s.home).length;
+      if (!best || cost < best.cost) best = { cost, places: trial.items.map(({ id, x, z, r }) => ({ id, x, z, r })) };
+    }
+    return best;
+  };
+
+  const start = now();
+  const all = solve(state.items, start + limit);
+  if (all) return { places: all.places };
+  // 작은 가구부터 하나씩 빼 봐요
+  const cand = state.items.filter((i) => !flat(i)).sort((a, b) => a.w * a.d - b.w * b.d);
+  for (const it of cand) {
+    const rest = solve(state.items.filter((i) => i !== it), now() + limit / 3);
+    if (rest) return { drop: { id: it.id, name: it.name }, places: rest.places };
+  }
+  return null;
+}
+
 // 문이나 창문이 있는 벽 자리에 바짝 붙었는지
 function nearWall(room, poly, o) {
   const f = wallFrame(room, o.side);
@@ -663,23 +772,33 @@ const WORDS = [
 export function parseSpec(text) {
   const t = text.replace(/(\d),(\d{3})/g, "$1$2").replace(/[×✕Ｘ]/g, "x");
   const type = (WORDS.find(([, re]) => re.test(t)) || ["box"])[0];
-  const num = "[^\\d\\n]{0,6}?(\\d+(?:\\.\\d+)?)";
-  const pick = (words) => t.match(new RegExp(`(?:${words})\\s*\\)?${num}`, "i"))?.[1];
+  // 숫자마다 붙은 단위를 따로 읽어요. "폭 1.2m 깊이 60cm"처럼 섞여 있어도 돼요.
+  const UNIT = "(\\s*(?:mm|cm|밀리|센티|미터|m(?![a-z0-9²])))?";
+  const N = `(\\d+(?:\\.\\d+)?)${UNIT}`;
+  const read = (m, i) => (m ? { v: Number(m[i]), u: (m[i + 1] || "").trim().toLowerCase() } : null);
+  const pick = (words) => read(t.match(new RegExp(`(?:${words})\\s*\\)?[^\\d\\n]{0,6}?${N}`, "i")), 1);
   let w = pick("가로|너비|폭|\\bW"), d = pick("깊이|\\bD") ?? pick("세로|길이"), h = pick("높이|\\bH");
   if (!(w && d && h)) {
-    // 1200 x 600 x 740 처럼 숫자만 이어진 글 (가로, 깊이, 높이 순서로 봐요)
-    const m = t.match(/(\d+(?:\.\d+)?)\D{0,8}?[x*]\D{0,4}?(\d+(?:\.\d+)?)(?:\D{0,8}?[x*]\D{0,4}?(\d+(?:\.\d+)?))?/i);
+    // 1200 x 600 x 740 이나 120 60 72 처럼 숫자만 이어진 글 (가로, 깊이, 높이 순서로 봐요)
+    const m = t.match(new RegExp(`${N}\\D{0,6}?[x*]\\D{0,4}?${N}(?:\\D{0,6}?[x*]\\D{0,4}?${N})?`, "i"))
+      || t.match(new RegExp(`${N}[\\s,/]+${N}[\\s,/]+${N}`, "i"));
     if (m) {
-      w ??= m[1];
-      d ??= m[2];
-      h ??= m[3];
+      w ??= read(m, 1);
+      d ??= read(m, 3);
+      h ??= m[5] ? read(m, 5) : null;
     }
   }
-  const got = [w, d, h].map((v) => (v == null ? null : Number(v)));
-  if (got.every((v) => v == null)) return null;
-  const known = got.filter((v) => v != null);
-  const mm = /mm|밀리/i.test(t) || (!/cm|센티/i.test(t) && Math.max(...known) > 400);
-  const [cw, cd, ch] = got.map((v) => (v == null ? null : round1(mm ? v / 10 : v)));
+  const got = [w, d, h], known = got.filter(Boolean);
+  if (!known.length) return null;
+  // 단위가 없는 숫자는 뒤에 나온 단위를 따르고, 하나도 없으면 숫자 크기로 짐작해요
+  const all = /mm|밀리/i.test(t) ? "mm" : /cm|센티/i.test(t) ? "cm" : known.find((q) => q.u)?.u
+    || (Math.max(...known.map((q) => q.v)) > 400 ? "mm" : Math.max(...known.map((q) => q.v)) < 6 ? "m" : "cm");
+  const cm = (q, i) => {
+    if (!q) return null;
+    const u = q.u || got.slice(i).find((x) => x?.u)?.u || all;
+    return round1(q.v * (u === "mm" || u === "밀리" ? 0.1 : u === "m" || u === "미터" ? 100 : 1));
+  };
+  const [cw, cd, ch] = got.map(cm);
   const [lo, hi] = LIMITS.item;
   if ([cw, cd, ch].some((v) => v != null && (v < lo || v > hi))) return null;
   return { type, w: cw, d: cd, h: ch };

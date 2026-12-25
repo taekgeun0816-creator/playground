@@ -88,12 +88,15 @@ function refresh(quick = false) {
   live.forEach((f) => f());
 }
 
+let eyeTold = false; // 방 안에서 한 번 걸어 봤으면 안내를 치워요
 function paintPill() {
   const pill = $("pill"), bad = issues.filter((i) => i.level === "bad").length, warn = issues.length - bad;
   pill.className = "pill";
   pill.disabled = false;
+  $("turn").hidden = !cur() || stage?.view === "eye";
+  pill.hidden = stage?.view === "eye" && eyeTold;
   if (stage?.view === "eye") {
-    pill.textContent = "밀어서 둘러보고, 바닥을 누르면 가요";
+    pill.textContent = "바닥을 누르면 그리로 가요";
     pill.classList.add("is-tip");
     pill.disabled = true;
   } else if (bad) {
@@ -118,7 +121,10 @@ function toast(text) {
   t.textContent = text;
   t.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("on"), 3600);
+  toastTimer = setTimeout(hideToast, 1800 + text.length * 50);
+}
+function hideToast() {
+  $("toast").classList.remove("on");
 }
 
 // ===== 입력 칸 =====
@@ -138,7 +144,7 @@ function outOfRange(v, a, b, name = "") {
   return `${name}${C.fmt(a)}에서 ${C.fmt(b)}cm 사이로 적어 주세요.`;
 }
 let uid = 0;
-function num(label, get, set, [min, max], { rerender = false } = {}) {
+function num(label, get, set, [min, max], { rerender = false, done } = {}) {
   const id = `f${uid++}`;
   const err = h("span", { cls: "err", id: `${id}e`, role: "alert", hidden: true });
   const lim = () => [typeof min === "function" ? min() : min, typeof max === "function" ? max() : max];
@@ -155,6 +161,7 @@ function num(label, get, set, [min, max], { rerender = false } = {}) {
       return;
     }
     input.value = C.fmt(v);
+    done?.();
     if (C.round1(v) !== C.round1(get())) change(() => set(C.round1(v)), { rerender });
   };
   const input = h("input", {
@@ -319,7 +326,7 @@ function addItem(it, message) {
   selected = it.id;
   change(() => state.items.push(it), { rerender: true });
   toPanel();
-  if (!free) toast("딱 맞는 빈자리가 없어요. 다른 가구를 옮겨 봐요.");
+  if (!free) toast("이대로는 놓을 자리가 없어요. ‘확인’에서 정리해 봐요.");
   else if (message) toast(message);
 }
 
@@ -347,9 +354,16 @@ function itemTab() {
           return;
         }
         const all = p.w && p.d && p.h;
+        const KO = { w: "가로", d: "깊이", h: "높이" };
+        const thin = ["w", "d", "h"].find((k) => p[k] && p[k] < C.minSize(p.type, k));
+        if (thin) {
+          msg.hidden = false;
+          msg.textContent = `${C.josa(KO[thin], "을", "를")} ${C.fmt(p[thin])}cm로 읽었는데 너무 작아요. ‘120cm’나 ‘1.2m’처럼 단위까지 적어 주세요.`;
+          return;
+        }
         const over = { ok: false };
         for (const k of ["w", "d", "h"]) if (p[k]) over[k] = p[k];
-        addItem(C.makeItem(p.type, over), all ? "읽은 크기가 맞는지 확인해 주세요." : "못 읽은 크기가 있어요. 빈 곳은 흔한 크기로 넣었어요.");
+        addItem(C.makeItem(p.type, over), all ? `${C.fmt(p.w)} × ${C.fmt(p.d)} × ${C.fmt(p.h)}cm로 읽었어요. 맞는지 봐 주세요.` : "못 읽은 크기가 있어요. 빈 곳은 흔한 크기로 넣었어요.");
       })),
     state.items.length > 0 && group("놓은 가구", h("ul", { cls: "list" }, state.items.map((i) =>
       h("li", {}, h("button", { type: "button", onclick: () => { select(i.id); toPanel(); } },
@@ -364,19 +378,26 @@ const SOFT = ["fabric", "leather"];
 const KINDS = { bed: SOFT, sofa: SOFT, office: SOFT, rug: ["fabric"], chair: ["wood", "paint", ...SOFT], box: ["wood", "paint", "stone", ...SOFT] };
 const OPEN_LABEL = { desk: "의자를 뺄 공간", pc: "의자를 뺄 공간", drawer: "서랍을 열 공간", night: "서랍을 열 공간" };
 
+const turnItem = (it, deg) => change(() => {
+  C.keepFlush(state, () => { it.r = (((it.r + deg) % 360) + 360) % 360; });
+});
+const typed = new Map(); // 가구마다 직접 적은 크기 칸
 function itemEditor(it) {
   const resize = (k) => (v) => {
     C.keepFlush(state, () => { it[k] = v; });
-    it.ok = true;
   };
+  // 세 칸을 모두 직접 적었을 때만 확인한 것으로 봐요
+  const size = (label, k) => num(label, () => it[k], resize(k), [C.minSize(it.type, k), C.LIMITS.item[1]], { done: () => {
+    const did = typed.get(it.id) || new Set();
+    typed.set(it.id, did.add(k));
+    if (did.size === 3 && !it.ok) change(() => { it.ok = true; });
+  } });
   const nudge = (dx, dz) => change(() => {
     it.x += dx * step;
     it.z += dz * step;
     C.clampItem(state, it);
   });
-  const turn = (deg) => change(() => {
-    C.keepFlush(state, () => { it.r = (((it.r + deg) % 360) + 360) % 360; });
-  });
+  const turn = (deg) => turnItem(it, deg);
   const arrow = (label, d, dx, dz, at) => h("button", { type: "button", "aria-label": label, style: `grid-area:${at}`, onclick: () => nudge(dx, dz) }, icon(d));
   const gapBox = h("dl", { cls: "gaps" });
   const paintGaps = () => {
@@ -415,8 +436,8 @@ function itemEditor(it) {
       h("h2", {}, it.name),
       btn("← 가구 더 넣기", () => { select(null); toPanel(); }, "small")),
     group("크기",
-      h("div", { cls: "row" }, num("가로", () => it.w, resize("w"), C.LIMITS.item), num("깊이", () => it.d, resize("d"), C.LIMITS.item), num("높이", () => it.h, resize("h"), C.LIMITS.item)),
-      h("label", { cls: "sure" }, sure, h("span", {}, "실제 크기를 확인했어요", h("small", {}, "체크하면 ‘크기 확인 전’ 표시가 사라져요"))),
+      h("div", { cls: "row" }, size("가로", "w"), size("깊이", "d"), size("높이", "h")),
+      h("label", { cls: "sure" }, sure, h("span", {}, "실제 크기를 확인했어요", h("small", {}, "세 칸이 모두 상품 크기와 같으면 체크해요"))),
       it.type === "pc" && h("p", { cls: "hint" }, "높이는 상판까지예요. 모니터는 그림에만 있어요.")),
     group("자리",
       h("div", { cls: "move" },
@@ -428,7 +449,7 @@ function itemEditor(it) {
       h("div", { cls: "row two" },
         num("왼쪽 벽에서", () => it.x - C.half(it)[0], (v) => { it.x = v + C.half(it)[0]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.w - C.half(it)[0] * 2)]),
         num("위쪽 벽에서", () => it.z - C.half(it)[1], (v) => { it.z = v + C.half(it)[1]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.d - C.half(it)[1] * 2)])),
-      h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("오른쪽으로 15°", () => turn(15))),
+      h("div", { cls: "btns" }, btn("↺ 90°", () => turn(-90), "", { "aria-label": "왼쪽으로 90° 돌리기" }), btn("↻ 90°", () => turn(90), "", { "aria-label": "오른쪽으로 90° 돌리기" }), btn("↺ 15°", () => turn(-15), "", { "aria-label": "왼쪽으로 15° 돌리기" }), btn("↻ 15°", () => turn(15), "", { "aria-label": "오른쪽으로 15° 돌리기" })),
       mine),
     h("section", { cls: "group" }, h("h2", {}, "색과 재질"), h("div", { cls: "sw" }, Object.entries(FINISHES)
       .filter(([id, f]) => id === it.fin || (KINDS[it.type] || ["wood", "paint", "stone"]).includes(f.kind))
@@ -458,7 +479,7 @@ function itemEditor(it) {
 
 // 안 맞는 곳 한 줄: 왜 안 맞는지와 어떻게 옮기면 되는지
 function issueRows(list, onOpen) {
-  const seen = new Set(); // 같은 해결 방법은 한 번만 보여 줘요
+  const seen = new Set(), told = new Set(); // 같은 가구를 옮기라는 말은 한 번만 해요
   return list.map((i) => {
     const bad = i.level === "bad" && i.ids.length > 0;
     const fix = bad ? C.suggest(state, i) : null;
@@ -469,9 +490,13 @@ function issueRows(list, onOpen) {
       act = "돌리기";
     } else if (fix?.spot) text = `${C.josa(fix.name, "을", "를")} 빈자리로 옮기면 돼요.`;
     else if (fix) text = `${C.josa(fix.name, "을", "를")} ${fix.way}으로 ${fix.cm}cm 옮기면 돼요.`;
-    else if (bad) text = state.items.length > 1 ? "이 방에는 함께 놓기 어려워요. 가구를 하나 빼거나 더 작은 크기를 찾아 봐요." : "이 방에는 놓기 어려워요. 더 작은 크기를 찾아 봐요.";
-    const again = seen.has(text);
+    else if (bad && i.text.includes("천장보다")) {
+      const it = state.items.find((x) => x.id === i.ids[0]);
+      text = it.e > 0 && it.h <= state.room.h ? `바닥에서 ${C.fmt(state.room.h - it.h)}cm까지만 띄울 수 있어요.` : `높이가 ${C.fmt(state.room.h)}cm보다 낮은 상품을 찾아 봐요.`;
+    } else if (bad) text = state.items.length > 1 ? "하나만 옮겨서는 풀기 어려워요. 확인 탭에서 한 번에 정리해 봐요." : "이 방에는 놓을 자리를 못 찾았어요. 더 작은 크기를 찾아 봐요.";
+    const again = seen.has(text) || (fix && told.has(fix.id)) || (onOpen && text.startsWith("하나만"));
     seen.add(text);
+    if (fix) told.add(fix.id);
     return h("li", {},
       onOpen && i.ids.length
         ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: () => onOpen(i) }, h("span", {}, i.text))
@@ -489,16 +514,53 @@ function issueRows(list, onOpen) {
 }
 
 // ===== 탭: 확인 =====
+// 여러 곳이 안 맞을 때 가구 전체를 다시 놓아요
+function tidyBox(count) {
+  const out = h("p", { cls: "hint", role: "status", hidden: true });
+  const go = btn("한 번에 정리하기", () => {
+    go.disabled = true;
+    go.textContent = "자리를 찾고 있어요…";
+    setTimeout(() => {
+      const r = C.arrange(state);
+      go.disabled = false;
+      go.textContent = "한 번에 정리하기";
+      if (r && !r.drop) {
+        place(r.places);
+        toast("가구를 다시 놓았어요. 되돌릴 수 있어요.");
+        return;
+      }
+      out.hidden = false;
+      out.textContent = r ? `지금 크기로는 모두 놓을 자리를 못 찾았어요. ${C.josa(r.drop.name, "을", "를")} 빼면 나머지는 걸리지 않게 놓을 수 있어요.`
+        : "지금 크기로는 모두 놓을 자리를 못 찾았어요. 큰 가구를 빼거나 더 작은 크기를 찾아 봐요.";
+      go.hidden = lead.hidden = true;
+      if (r) out.after(btn(`${r.drop.name} 빼고 정리하기`, () => {
+        state.items = state.items.filter((i) => i.id !== r.drop.id);
+        place(r.places);
+        toast(`${C.josa(r.drop.name, "을", "를")} 빼고 다시 놓았어요. 되돌릴 수 있어요.`);
+      }, "main"));
+    }, 40);
+  }, "main");
+  const lead = h("p", { cls: "hint" }, count > 1 ? "가구를 모두 걸리지 않는 자리로 다시 놓아 봐요." : "하나만 옮겨서는 풀기 어려워요. 전체를 다시 놓아 봐요.");
+  return h("div", { cls: "group tidy" }, lead, go, out);
+}
+function place(places) {
+  change(() => places.forEach((p) => Object.assign(state.items.find((i) => i.id === p.id), p)));
+  stage?.fit();
+}
+
 function checkTab() {
   const box = h("div", { cls: "body-in group" });
   const paint = () => {
     const bad = issues.filter((i) => i.level === "bad").length;
     const guess = state.items.filter((i) => !i.ok);
+    const movable = issues.filter((i) => i.level === "bad" && i.ids.length && !i.text.includes("천장보다"));
+    const tidy = state.items.length > 1 && (movable.length > 1 || movable.some((i) => !C.suggest(state, i))) ? movable.length : 0;
     const verdict = !state.items.length ? "아직 놓은 가구가 없어요."
       : bad ? `이대로는 안 맞는 곳이 ${bad}개 있어요.`
         : issues.length ? "들어가지만 확인할 곳이 있어요." : "걸리는 곳 없이 들어가요.";
     box.replaceChildren(
       h("p", { cls: "verdict" }, verdict),
+      ...(tidy ? [tidyBox(tidy)] : []),
       ...(!state.items.length ? [btn("가구 넣으러 가기", () => { setTab("item"); toPanel(); }, "main")] : []),
       h("ul", { cls: "list" }, issueRows(issues, (i) => {
         setView("top");
@@ -538,6 +600,7 @@ function toPanel() {
 }
 function setTab(t) {
   tab = t;
+  hideToast();
   if (t !== "item") selected = null;
   refresh();
   render();
@@ -756,9 +819,15 @@ function paintNotes() {
     const w = text.length * 6.8 + 10;
     // 다른 숫자와 겹치면 선을 따라 비켜 놓아요
     let x, y;
-    for (const k of [0.5, 0.3, 0.7, 0.15, 0.85]) {
-      x = a[0] + (b[0] - a[0]) * k;
-      y = a[1] + (b[1] - a[1]) * k;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+    const past = Math.abs(ux) * w / 2 + Math.abs(uy) * 9 + 4; // 선 너머로 완전히 비키는 길이
+    const spots = [0.5, 0.35, 0.65, 0.2, 0.8].map((k) => [len * k, 0]);
+    // 좁은 틈은 숫자가 가구를 덮지 않게 선 바깥에 놓아요
+    if (len < past * 2) spots.unshift([len + past, 0]);
+    spots.push([len + past, 0], [len / 2, 22], [len / 2, -22], [len + past, 22], [len + past, -22]);
+    for (const [along, off] of spots) {
+      x = Math.min(svg.clientWidth - w / 2 - 4, Math.max(w / 2 + 4, a[0] + ux * along - uy * off));
+      y = a[1] + uy * along + ux * off;
       if (!boxes.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < 21)) break;
     }
     boxes.push([x, y, w]);
@@ -807,6 +876,10 @@ function startStage() {
         if (tap && id && id === selected) return;
         select(id);
       },
+      onWalk: () => {
+        eyeTold = true;
+        paintPill();
+      },
       onDrag: (id, x, z) => {
         const it = state.items.find((i) => i.id === id);
         if (!it) return;
@@ -839,6 +912,7 @@ function startStage() {
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => stage?.zoom(Number(b.dataset.zoom))));
 $("fit").addEventListener("click", () => (stage?.view === "eye" ? setView("eye") : stage?.fit()));
+$("turn").addEventListener("click", () => cur() && turnItem(cur(), 90));
 $("undo").addEventListener("click", () => travel(past, future));
 $("redo").addEventListener("click", () => travel(future, past));
 $("pill").addEventListener("click", () => {

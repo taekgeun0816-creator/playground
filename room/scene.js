@@ -212,8 +212,8 @@ const marbleTex = (tone) => cached(`marble${tone}`, () => texture(canvas(1024, 1
   for (let i = 0; i < 26; i++) {
     let x = rnd() * w, y = rnd() * w, a = 0.7 + rnd() * 0.5;
     const thick = rnd() < 0.25;
-    g.strokeStyle = `rgba(120,108,96,${thick ? 0.3 : 0.16})`;
-    g.lineWidth = thick ? 2.5 : 1;
+    g.strokeStyle = `rgba(112,98,84,${thick ? 0.6 : 0.3})`;
+    g.lineWidth = thick ? 6 : 2.2;
     g.beginPath();
     g.moveTo(x, y);
     for (let k = 0; k < 30; k++) {
@@ -253,15 +253,41 @@ const plaster = () => cached("plaster", () => texture(canvas(512, 512, (g, w) =>
     g.stroke();
   }
 }), [1.4, 1.4], false));
-// 창밖 하늘
-const sky = (name, colors) => mat(`sky${name}`, () => {
-  const t = new THREE.CanvasTexture(canvas(4, 128, (g, w, h) => {
+// 창밖 풍경: 하늘과 멀리 보이는 건물. 밤에는 창에 불이 켜져요.
+const sky = (night) => mat(`sky${night}`, () => {
+  const t = new THREE.CanvasTexture(canvas(1024, 768, (g, w, h) => {
     const r = g.createLinearGradient(0, 0, 0, h);
-    colors.forEach((c, i) => r.addColorStop(i / (colors.length - 1), c));
+    (night ? ["#141c33", "#2c3350", "#6b5260", "#a8755c"] : ["#9dc0d8", "#c3d8e1", "#e9dfce", "#f0e2cb"]).forEach((c, i) => r.addColorStop(i / 3, c));
     g.fillStyle = r;
+    g.fillRect(0, 0, w, h);
+    const rnd = seeded(23);
+    const layers = night ? [["#4a4359", 0.7], ["#2b2c40", 0.8], ["#191c2c", 0.9]] : [["#cfd3d0", 0.68], ["#b4bfc0", 0.78], ["#97a5a4", 0.89]];
+    layers.forEach(([c, base], n) => {
+      for (let x = -20; x < w;) {
+        const bw = 50 + rnd() * 80, top = h * base - rnd() * h * (0.2 - n * 0.04);
+        g.fillStyle = c;
+        g.fillRect(x, top, bw, h);
+        for (let y = top + 14; y < h; y += 20) {
+          for (let k = x + 9; k < x + bw - 12; k += 17) {
+            if (rnd() > (night ? 0.36 : 0.55)) continue;
+            g.fillStyle = night ? `rgba(255,${200 + rnd() * 30},${130 + rnd() * 50},${0.3 + n * 0.2})` : "rgba(255,255,255,.22)";
+            g.fillRect(k, y, 7, 9);
+          }
+        }
+        x += bw + (rnd() < 0.4 ? 14 + rnd() * 40 : 0);
+      }
+    });
+    // 유리에 비치는 빛
+    const s = g.createLinearGradient(0, 0, w, h);
+    s.addColorStop(0.3, "rgba(255,255,255,0)");
+    s.addColorStop(0.42, `rgba(255,255,255,${night ? 0.07 : 0.24})`);
+    s.addColorStop(0.55, "rgba(255,255,255,0)");
+    g.fillStyle = s;
     g.fillRect(0, 0, w, h);
   }));
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.wrapS = THREE.MirroredRepeatWrapping;
   return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
 });
 const softShadow = () => cached("soft", () => {
@@ -614,7 +640,7 @@ function buildFurniture(it) {
       const foot = Math.min(4, h * 0.08), lid = Math.min(2.5, h * 0.06);
       B(w - 4, foot, d - 4, 0, 0, 0, plain("#3a3733", 0.8), 0);
       B(w - 1, h - foot - lid - 0.4, d - 1, 0, foot, 0, main, 1);
-      B(w, lid, d, 0, h - lid, 0, finish("walnut"), 0.8);
+      B(w, lid, d, 0, h - lid, 0, finish(it.fin, -0.05), 0.8);
     }
   }
   return g;
@@ -643,7 +669,8 @@ export function createStage(box, handlers) {
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.52;
   pm.dispose();
-  scene.add(new THREE.HemisphereLight("#ffffff", "#cbbfb0", 1.1));
+  const air = new THREE.HemisphereLight("#ffffff", "#cbbfb0", 1.1);
+  scene.add(air);
   const sun = new THREE.DirectionalLight("#fff4e6", 1.75);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -853,8 +880,8 @@ export function createStage(box, handlers) {
         gg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
         gg.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
         gg.setIndex(idx);
-        const gm = new THREE.Mesh(gg, mat(`glow${md.glow}`, () => new THREE.MeshBasicMaterial({
-          vertexColors: true, transparent: true, opacity: md.glow * 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        const gm = new THREE.Mesh(gg, mat(`glow${md.glow}${dark.matches}`, () => new THREE.MeshBasicMaterial({
+          vertexColors: true, transparent: true, opacity: md.glow * (dark.matches ? 0.8 : 0.55), depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         })));
         g.add(gm);
       }
@@ -874,11 +901,11 @@ export function createStage(box, handlers) {
             const x = x0 + ((x1 - x0) * k) / n;
             put(x - 1.6, x + 1.6, y0, y1, -8, -4, trim);
           }
-          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, dark.matches ? sky("night", ["#1c2740", "#3a4058", "#8a6a5c"]) : sky("day", ["#8fb9d6", "#c4d9e2", "#ecdcc4"]));
+          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, sky(dark.matches));
           if (glass) {
             // 하늘 그림이 창 하나에 한 번만 펼쳐지게
             const q = glass.geometry.attributes, a = y0 * M, b = (y1 - y0) * M;
-            for (let k = 0; k < q.position.count; k++) q.uv.setXY(k, 0.5, (q.position.getY(k) - a) / b);
+            for (let k = 0; k < q.position.count; k++) q.uv.setXY(k, q.position.getX(k) * 0.42 + 0.03, (q.position.getY(k) - a) / b);
           }
           if (glass) glass.receiveShadow = false;
         }
@@ -892,7 +919,7 @@ export function createStage(box, handlers) {
       o.castShadow = o.receiveShadow = true;
       roomG.add(o);
     }
-    ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W * M, D * M).rotateX(Math.PI / 2), mat("ceil", () => std({ color: "#faf8f3", roughness: 0.95, emissive: "#fff6ea", emissiveIntensity: 0.35 })));
+    ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W * M, D * M).rotateX(Math.PI / 2), mat(`ceil${dark.matches}`, () => std({ color: "#faf8f3", roughness: 0.95, emissive: "#fff6ea", emissiveIntensity: dark.matches ? 0.08 : 0.35 })));
     ceiling.position.y = H * M;
     ceiling.visible = view === "eye";
     roomG.add(ceiling);
@@ -954,13 +981,13 @@ export function createStage(box, handlers) {
     const lamps = state.items.filter((i) => i.type === "lamp");
     bulbs.forEach((b, i) => {
       const l = lamps[i];
-      b.intensity = l ? 0.55 : 0;
+      b.intensity = l ? (dark.matches ? 1.5 : 0.55) : 0;
       if (l) b.position.set(X(l.x), (l.e + l.h * 0.86) * M, Z(l.z));
     });
   }
 
   // --- 바닥 표시: 문 열리는 자리, 앞에 필요한 공간, 고른 가구 ---
-  function flatPoly(pts, color, opacity, y) {
+  function flatPoly(pts, color, opacity, y, edge = opacity * 4) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pts.flatMap(([x, z]) => [X(x), y, Z(z)]), 3));
     const idx = [];
@@ -971,7 +998,7 @@ export function createStage(box, handlers) {
     marksG.add(m);
     const line = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(X(x), y + 0.001, Z(z)))),
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: Math.min(1, opacity * 4), toneMapped: false }));
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: Math.min(1, edge), toneMapped: false }));
     line.renderOrder = 4;
     marksG.add(line);
   }
@@ -986,19 +1013,27 @@ export function createStage(box, handlers) {
       const s = doorSwing(state.room, o);
       if (s) flatPoly(s, bad.has(o.id) ? "#d9412b" : dark.matches ? "#f3e2c8" : "#4d3d2e", bad.has(o.id) ? 0.28 : 0.2, 0.016);
     }
-    const ring = (it, color, opacity, grow) => {
-      const big = { ...it, w: it.w + grow * 2, d: it.d + grow * 2 };
-      flatPoly(polyOf(big), color, opacity, 0.018);
+    // 가구 둘레의 띠
+    const ring = (it, color, opacity) => {
+      const grow = (g) => polyOf({ ...it, w: it.w + g * 2, d: it.d + g * 2 });
+      const pts = [...grow(0.5), ...grow(4)].flatMap(([x, z]) => [X(x), 0.019, Z(z)]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      geo.setIndex([0, 1, 2, 3].flatMap((a) => [a, (a + 1) % 4, a + 4, (a + 1) % 4, ((a + 1) % 4) + 4, a + 4]));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      m.renderOrder = 4;
+      marksG.add(m);
     };
     for (const it of state.items) {
-      if (bad.has(it.id)) ring(it, "#d9412b", 0.34, 3);
+      if (!bad.has(it.id)) continue;
+      ring(it, "#d9412b", 0.85);
+      flatPoly(polyOf(it), "#d9412b", 0.3, 0.018, 0);
     }
+    // 고른 가구는 빨간색과 헷갈리지 않게 흰 띠로 보여 줘요
     const it = state.items.find((i) => i.id === selected);
     if (it) {
-      if (!bad.has(it.id)) ring(it, "#ff6a3d", 0.4, 3);
-      if (it.open > 0) {
-        flatPoly(polyOf(it, [-it.w / 2, it.d / 2, it.w / 2, it.d / 2 + it.open]), "#ff6a3d", 0.16, 0.017);
-      }
+      if (!bad.has(it.id)) ring(it, "#ffffff", 0.95);
+      if (it.open > 0) flatPoly(polyOf(it, [-it.w / 2, it.d / 2, it.w / 2, it.d / 2 + it.open]), "#ffffff", 0.24, 0.017);
     }
   }
   function polyOf(it, box = [-it.w / 2, -it.d / 2, it.w / 2, it.d / 2]) {
@@ -1226,7 +1261,10 @@ export function createStage(box, handlers) {
   el.addEventListener("pointercancel", (e) => release(e, true));
 
   function walkTo(x, z) {
-    const m = 25 * M, hw = (state.room.w / 2) * M - m, hd = (state.room.d / 2) * M - m;
+    // 벽에 코를 대고 서지 않게 조금 떨어져 멈춰요
+    const near = (len) => Math.max(0, len / 2 - Math.min(60, len / 4)) * M;
+    const hw = near(state.room.w), hd = near(state.room.d);
+    handlers.onWalk?.();
     const to = [Math.min(hw, Math.max(-hw, x)), Math.min(hd, Math.max(-hd, z))];
     const from = [eye.position.x, eye.position.z];
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -1246,7 +1284,17 @@ export function createStage(box, handlers) {
     requestAnimationFrame(step);
   }
 
+  // 다크 모드는 저녁 방: 해는 약하게, 스탠드와 간접 조명은 또렷하게
+  const paintLight = () => {
+    const n = dark.matches;
+    scene.environmentIntensity = n ? 0.26 : 0.52;
+    air.intensity = n ? 0.5 : 1.1;
+    air.color.set(n ? "#ffe6c8" : "#ffffff");
+    sun.intensity = n ? 0.85 : 1.75;
+    sun.color.set(n ? "#ffd9ae" : "#fff4e6");
+  };
   const paintBg = () => {
+    paintLight();
     if (!state) return;
     scene.background = new THREE.Color(MOODS[state.mood].bg[dark.matches ? 1 : 0]);
     invalidate();
@@ -1254,6 +1302,8 @@ export function createStage(box, handlers) {
   dark.addEventListener("change", () => {
     if (!state) return;
     buildRoom();
+    syncItems();
+    syncMarks();
     paintBg();
   });
 

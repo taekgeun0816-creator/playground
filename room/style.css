@@ -38,8 +38,8 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .notes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .notes line, .notes path { stroke-width: 1.5; fill: none; }
 .notes text { font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
-.notes .gap line { stroke: var(--accent); }
-.notes .gap rect { fill: var(--surface); stroke: var(--accent); stroke-width: 1; }
+.notes .gap line { stroke: var(--text); }
+.notes .gap rect { fill: var(--surface); stroke: var(--text); stroke-opacity: 0.35; stroke-width: 1; }
 .notes .gap text { fill: var(--text); }
 .notes .door rect { fill: var(--text); }
 .notes .door text { fill: var(--bg); font-size: 11.5px; }
@@ -65,6 +65,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon:disabled { opacity: 0.3; cursor: default; }
 .pill { border: 0; min-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--good); }
+.turn { margin-left: auto; border: 0; min-height: 44px; padding: 0 13px; border-radius: 12px; background: var(--glass); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .pill.is-bad { color: var(--bad); }
 .pill.is-warn { color: var(--warn); }
 .pill.is-tip { color: var(--muted); font-weight: 500; cursor: default; text-align: left; line-height: 1.35; }
@@ -172,6 +173,8 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.5; display: block;
 .issue::before { content: "!"; flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--warn); color: var(--surface); }
 .issue.is-bad::before { background: var(--bad); }
 div.issue { cursor: default; }
+.tidy { padding: 14px; border-radius: 14px; background: var(--bg); }
+.btn:disabled { opacity: 0.6; cursor: default; }
 .verdict { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.45; }
 details summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 15px; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
@@ -204,7 +207,7 @@ details[open] summary::after { transform: rotate(-135deg); }
 .wiz .prog button { border: 0; background: none; width: 44px; height: 44px; margin: -8px -10px -8px 4px; font-size: 24px; line-height: 1; color: var(--muted); }
 
 .toast {
-  position: absolute; left: 50%; bottom: 10px; z-index: 1; transform: translate(-50%, 10px); width: max-content; max-width: calc(100% - 32px);
+  position: absolute; left: 50%; top: 64px; z-index: 1; transform: translate(-50%, -8px); width: max-content; max-width: calc(100% - 32px);
   padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 14px; line-height: 1.5; text-align: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }
@@ -225,6 +228,8 @@ details[open] summary::after { transform: rotate(-135deg); }
   .start { margin: -18px -16px 0; padding: 18px 16px; }
 }
 @media (max-width: 380px) {
+  .turn { padding: 0 9px; }
+  .pill { padding: 0 11px; }
   .seg button { padding: 0 9px; }
   .icon { width: 38px; }
 }
