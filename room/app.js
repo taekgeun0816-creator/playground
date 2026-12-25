@@ -39,7 +39,7 @@ let state = readSaved() || C.emptyRoom();
 let selected = null, tab = state.items.length ? "item" : "room", issues = [], step = 1;
 let past = [], future = [], last = JSON.stringify(state);
 let live = []; // 화면을 다시 그리지 않고 숫자만 바꾸는 함수들
-let stage = null;
+let stage = null, dragging = false;
 
 const cur = () => state.items.find((i) => i.id === selected);
 let saveFailed = false;
@@ -80,7 +80,7 @@ function travel(from, to) {
 
 function refresh(quick = false) {
   issues = C.check(state, quick);
-  const bad = new Set(issues.filter((i) => i.level === "bad").flatMap((i) => i.ids));
+  const bad = new Set(issues.filter((i) => i.level === "bad").flatMap((i) => [...i.ids, i.door]));
   stage?.update(state, selected, bad);
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
@@ -93,7 +93,7 @@ function paintPill() {
   pill.className = "pill";
   pill.disabled = false;
   if (stage?.view === "eye") {
-    pill.textContent = "바닥을 누르면 그 자리로 가요";
+    pill.textContent = "밀어서 둘러보고, 바닥을 누르면 가요";
     pill.classList.add("is-tip");
     pill.disabled = true;
   } else if (bad) {
@@ -108,7 +108,8 @@ function paintPill() {
     pill.disabled = true;
   } else pill.textContent = "걸리는 곳 없어요";
   const t = $("tab-check");
-  t.replaceChildren("확인", ...(issues.length ? [h("b", { "aria-label": `${issues.length}개` }, String(issues.length))] : []));
+  const n = bad || warn;
+  t.replaceChildren("확인", ...(n ? [h("b", { cls: bad ? "" : "is-warn", "aria-label": `${n}개` }, String(n))] : []));
 }
 
 let toastTimer;
@@ -122,9 +123,18 @@ function toast(text) {
 
 // ===== 입력 칸 =====
 const parseNum = (v) => {
-  const t = String(v).trim().replace(",", ".");
-  return /^-?\d+(\.\d+)?$/.test(t) ? C.round1(Number(t)) : NaN;
+  // "285.5cm", "2855mm"처럼 단위를 붙여 적어도 읽어요
+  const m = String(v).trim().replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".").match(/^(-?\d+(?:\.\d+)?)\s*(mm|cm|m|센티|밀리)?$/i);
+  if (!m) return NaN;
+  const unit = (m[2] || "cm").toLowerCase();
+  return C.round1(Number(m[1]) * (unit === "mm" || unit === "밀리" ? 0.1 : unit === "m" ? 100 : 1));
 };
+// 범위를 벗어난 값에 대한 안내. mm로 적은 것 같으면 cm 값을 알려 줘요.
+function outOfRange(v, a, b, name = "") {
+  const mm = v / 10;
+  if (v > b && mm >= a && mm <= b) return `cm로 적어 주세요. ${C.fmt(v)}mm라면 ${C.fmt(mm)}cm예요.`;
+  return `${name}${C.fmt(a)}에서 ${C.fmt(b)}cm 사이로 적어 주세요.`;
+}
 let uid = 0;
 function num(label, get, set, [min, max], { rerender = false } = {}) {
   const id = `f${uid++}`;
@@ -139,7 +149,7 @@ function num(label, get, set, [min, max], { rerender = false } = {}) {
     err.hidden = ok;
     input.setAttribute("aria-invalid", String(!ok));
     if (!ok) {
-      err.textContent = Number.isNaN(v) ? "숫자로 적어 주세요." : `${C.fmt(a)}에서 ${C.fmt(b)} 사이로 적어 주세요.`;
+      err.textContent = Number.isNaN(v) ? "숫자로 적어 주세요." : b - a < 0.1 ? "방에 꽉 차서 옮길 자리가 없어요." : outOfRange(v, a, b);
       return;
     }
     input.value = C.fmt(v);
@@ -181,7 +191,7 @@ function openingFields(o) {
     h("p", { cls: "hint" }, "그 벽을 바라보고 섰을 때, 왼쪽 모서리부터 재요."),
     h("div", { cls: "row" },
       num("왼쪽 모서리에서", () => o.pos, (v) => { o.pos = v; }, [0, () => len() - o.w]),
-      num("폭", () => o.w, (v) => { o.w = v; }, [20, () => len() - o.pos]),
+      num("폭", () => o.w, (v) => { o.w = v; }, [door ? C.DOOR_MIN : 20, () => len() - o.pos]),
       num("높이", () => o.h, (v) => { o.h = v; }, [20, () => state.room.h - o.sill]),
       !door && num("바닥에서", () => o.sill, (v) => { o.sill = v; }, [0, () => state.room.h - o.h])),
     door && h("div", { cls: "row two" },
@@ -298,12 +308,17 @@ const ICONS = {
   rug: "M4 7h16v10H4zM6.5 9.500h11v5h-11z",
   box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
 };
+let told = false;
 function addItem(it, message) {
+  // 같은 이름이 있으면 번호를 붙여 구분해요
+  const base = it.name.replace(/ \d+$/, "");
+  for (let n = 2; state.items.some((i) => i.name === it.name); n++) it.name = `${base} ${n}`;
   const free = C.findSpot(state, it);
   selected = it.id;
   change(() => state.items.push(it), { rerender: true });
   toPanel();
-  toast(free ? message : "빈자리가 없어 가운데에 두었어요. 다른 가구를 옮겨 봐요.");
+  if (!free) toast("딱 맞는 빈자리가 없어요. 다른 가구를 옮겨 봐요.");
+  else if (message) toast(message);
 }
 
 function itemTab() {
@@ -315,7 +330,10 @@ function itemTab() {
   return [
     group("어떤 가구를 놓을까요?",
       h("div", { cls: "kinds" }, Object.entries(C.TYPES).map(([type, t]) =>
-        h("button", { type: "button", onclick: () => addItem(C.makeItem(type), "실제 크기로 바꾸고, 끌어서 옮겨 봐요.") }, icon(ICONS[type]), t.name)))),
+        h("button", { type: "button", onclick: () => {
+          addItem(C.makeItem(type), told ? "" : "실제 크기로 바꾸고, 끌어서 옮겨 봐요.");
+          told = true;
+        } }, icon(ICONS[type]), t.name)))),
     group("상품 정보로 넣기",
       h("p", { cls: "hint" }, "쇼핑몰의 크기 글을 붙여 넣으면 숫자를 읽어요. 숫자만 있으면 가로, 깊이, 높이 순서로 봐요."),
       area, msg,
@@ -358,8 +376,13 @@ function itemEditor(it) {
   const gapBox = h("dl", { cls: "gaps" });
   const paintGaps = () => {
     const g = C.gaps(state, it);
-    gapBox.replaceChildren(...[["front", "앞"], ["back", "뒤"], ["left", "왼쪽"], ["right", "오른쪽"]].flatMap(([k, t]) => [
-      h("dt", {}, t), h("dd", {}, g[k].gap < 0.05 ? `${g[k].name}에 붙음` : `${C.josa(g[k].name, "과", "와")} ${C.fmt(g[k].gap)}cm`)]));
+    const rows = ["back", "left", "right", "front"].map((k) => {
+      const side = C.roomSide(it, k), face = { front: "앞면", back: "뒷면", left: "옆면", right: "반대 옆면" }[k];
+      return { side, k, name: side ? (k === "front" ? `${side} (앞)` : side) : face, g: g[k] };
+    });
+    if (rows[0].side) rows.sort((a, b) => "위왼오아".indexOf(a.side[0]) - "위왼오아".indexOf(b.side[0]));
+    gapBox.replaceChildren(...rows.flatMap(({ name, g: q }) => [h("dt", {}, name),
+      h("dd", {}, q.over > 0.05 ? `벽을 ${C.fmt(q.over)}cm 넘음` : q.gap < 0.05 ? `${q.name}에 붙음` : `${C.josa(q.name, "과", "와")} ${C.fmt(q.gap)}cm`)]));
   };
   paintGaps();
   live.push(paintGaps);
@@ -372,12 +395,21 @@ function itemEditor(it) {
   }, step === n ? "on" : "", { "aria-pressed": String(step === n) })));
   const mid = h("span", { cls: "mid", style: "grid-area:2/2" }, `${step}cm`);
 
+  const mine = h("ul", { cls: "list mine" });
+  const paintMine = () => {
+    if (dragging) return;
+    const list = issues.filter((i) => i.ids.includes(it.id));
+    mine.hidden = !list.length;
+    mine.replaceChildren(...list.map((i) => issueRow(i)));
+  };
+  paintMine();
+  live.push(paintMine);
   const finName = h("span", { cls: "fin" }, FINISHES[it.fin].name);
 
   return [
     h("div", {},
       h("button", { type: "button", cls: "back", onclick: () => { select(null); toPanel(); } }, "← 가구 더 넣기"),
-      h("div", { cls: "head" }, h("h2", {}, it.name))),
+      h("div", { cls: "head" }, h("h2", {}, it.name)), mine),
     group("크기",
       h("div", { cls: "row" }, num("가로", () => it.w, resize("w"), C.LIMITS.item), num("깊이", () => it.d, resize("d"), C.LIMITS.item), num("높이", () => it.h, resize("h"), C.LIMITS.item)),
       h("label", { cls: "sure" }, sure, "실제 크기와 맞아요"),
@@ -392,7 +424,7 @@ function itemEditor(it) {
       h("div", { cls: "row two" },
         num("왼쪽 벽에서", () => it.x - C.half(it)[0], (v) => { it.x = v + C.half(it)[0]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.w - C.half(it)[0] * 2)]),
         num("위쪽 벽에서", () => it.z - C.half(it)[1], (v) => { it.z = v + C.half(it)[1]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.d - C.half(it)[1] * 2)])),
-      h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("15°씩", () => turn(15)))),
+      h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("오른쪽으로 15°", () => turn(15)))),
     h("section", { cls: "group" }, h("h2", {}, "색과 재질 ", finName), h("div", { cls: "sw" }, Object.entries(FINISHES).map(([id, f]) =>
       h("button", { type: "button", cls: `sw-${f.kind}`, style: `background-color:${f.color}`, "aria-label": f.name, title: f.name, "aria-pressed": String(it.fin === id),
         onclick: (e) => {
@@ -418,6 +450,29 @@ function itemEditor(it) {
   ];
 }
 
+// 안 맞는 곳 한 줄: 왜 안 맞는지와 어떻게 옮기면 되는지
+function issueRow(i, onOpen) {
+  const fix = C.suggest(state, i);
+  return h("li", {},
+    onOpen && i.ids.length
+      ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: onOpen }, h("span", {}, i.text))
+      : h("div", { cls: `issue is-${i.level}` }, h("span", {}, i.text)),
+    fix && h("div", { cls: "fix" },
+      h("span", {}, `${C.josa(fix.name, "을", "를")} ${fix.turn ? { 90: "오른쪽으로 90°", 270: "왼쪽으로 90°", 180: "반대로" }[fix.turn] + " 돌리면" : `${fix.way}으로 ${fix.cm}cm 옮기면`} 돼요.`),
+      btn(fix.turn ? "돌리기" : "옮기기", () => {
+        const it = state.items.find((x) => x.id === fix.id);
+        change(() => {
+          if (fix.turn) it.r = (it.r + fix.turn) % 360;
+          else {
+            it.x += fix.dx * fix.cm;
+            it.z += fix.dz * fix.cm;
+          }
+          C.clampItem(state, it);
+        });
+      })),
+    !fix && i.level === "bad" && i.ids.length > 0 && h("div", { cls: "fix" }, h("span", {}, "하나만 옮겨서는 안 풀려요. 다른 가구를 먼저 옮기거나 더 작은 가구를 찾아 봐요.")));
+}
+
 // ===== 탭: 확인 =====
 function checkTab() {
   const box = h("div", { cls: "body-in group" });
@@ -430,9 +485,7 @@ function checkTab() {
     box.replaceChildren(
       h("p", { cls: "verdict" }, verdict),
       ...(!state.items.length ? [btn("가구 넣으러 가기", () => { setTab("item"); toPanel(); }, "main")] : []),
-      h("ul", { cls: "list" }, issues.map((i) => h("li", {}, i.ids.length
-        ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: () => { setView("top"); select(i.ids[0]); toPanel(); } }, h("span", {}, i.text))
-        : h("div", { cls: `issue is-${i.level}` }, h("span", {}, i.text))))),
+      h("ul", { cls: "list" }, issues.map((i) => issueRow(i, () => { setView("top"); select(i.ids[0]); toPanel(); }))),
       ...(state.sample && state.items.length ? [h("p", { cls: "hint" }, "아직 예시 방 크기예요. 방을 재서 넣어야 믿을 수 있어요.")] : []),
       ...(guess.length ? [h("p", { cls: "hint" }, `크기를 아직 확인하지 않은 가구: ${guess.map((g) => g.name).join(", ")}`)] : []),
     );
@@ -552,7 +605,7 @@ function openWizard() {
   const range = (k, lo, hi, name) => {
     const n = parseNum(v[k]);
     if (Number.isNaN(n)) return `${C.josa(name, "을", "를")} 숫자로 적어 주세요.`;
-    return n < lo || n > hi ? `${C.josa(name, "은", "는")} ${C.fmt(lo)}에서 ${C.fmt(hi)}cm 사이로 적어 주세요.` : "";
+    return n < lo || n > hi ? outOfRange(n, lo, hi, `${C.josa(name, "은", "는")} `) : "";
   };
   const fits = (side, p, w, what) => {
     const L = len(side), end = parseNum(v[p]) + parseNum(v[w]);
@@ -568,7 +621,7 @@ function openWizard() {
     {
       pic: "door", title: "문을 재요", tip: "방 안에서 문이 있는 벽을 바라보고, 왼쪽 모서리부터 재요.", skip: () => !v.door,
       fields: [F("① 모서리에서", "dp"), F("② 문 폭", "dw"), F("문 높이", "dh")],
-      ok: () => range("dp", 0, len(v.ds), "모서리에서 문까지") || range("dw", 20, len(v.ds), "문 폭") || range("dh", 20, parseNum(v.h), "문 높이") || fits(v.ds, "dp", "dw", "문"),
+      ok: () => range("dp", 0, len(v.ds), "모서리에서 문까지") || range("dw", C.DOOR_MIN, len(v.ds), "문 폭") || range("dh", 20, parseNum(v.h), "문 높이") || fits(v.ds, "dp", "dw", "문"),
     },
     { title: "창문은 어디에 있나요?", toggle: ["win", "이 방에 창문이 있어요"], side: "ws", fields: [], ok: () => "" },
     {
@@ -677,10 +730,19 @@ window.addEventListener("hashchange", openLink);
 function paintNotes() {
   const svg = $("notes");
   const out = [];
-  const tagged = (cls, a, b, text, off = 0) => {
+  const boxes = [];
+  const tagged = (cls, a, b, text) => {
     const g = s("g", { class: cls }, s("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
-    const x = (a[0] + b[0]) / 2 + off, y = (a[1] + b[1]) / 2, w = text.length * 7.4 + 12;
-    g.append(s("rect", { x: x - w / 2, y: y - 10, width: w, height: 20, rx: 6 }), s("text", { x, y: y + 0.5 }, text));
+    const w = text.length * 6.8 + 10;
+    // 다른 숫자와 겹치면 선을 따라 비켜 놓아요
+    let x, y;
+    for (const k of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+      x = a[0] + (b[0] - a[0]) * k;
+      y = a[1] + (b[1] - a[1]) * k;
+      if (!boxes.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < 21)) break;
+    }
+    boxes.push([x, y, w]);
+    g.append(s("rect", { x: x - w / 2, y: y - 9, width: w, height: 18, rx: 5 }), s("text", { x, y: y + 0.5 }, text));
     return g;
   };
   const v = stage.view, { w, d } = state.room;
@@ -704,14 +766,14 @@ function paintNotes() {
 function setView(v) {
   stage?.setView(v);
   document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
-  $("zoom").hidden = v === "eye";
-  if (v === "eye" && selected) select(null);
+  document.querySelectorAll("[data-zoom]").forEach((b) => { b.hidden = v === "eye"; });
+  $("fit").setAttribute("aria-label", v === "eye" ? "문 앞으로 돌아가기" : "화면에 맞추기");
   paintPill();
 }
 
 function startStage() {
   try {
-    let pending = false, dragging = false;
+    let pending = false;
     stage = createStage($("stage"), {
       onDraw: paintNotes,
       onSelect: (id, tap) => {
@@ -749,7 +811,7 @@ function startStage() {
 
 document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => stage?.zoom(Number(b.dataset.zoom))));
-$("fit").addEventListener("click", () => stage?.fit());
+$("fit").addEventListener("click", () => (stage?.view === "eye" ? setView("eye") : stage?.fit()));
 $("undo").addEventListener("click", () => travel(past, future));
 $("redo").addEventListener("click", () => travel(future, past));
 $("pill").addEventListener("click", () => {

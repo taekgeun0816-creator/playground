@@ -16,7 +16,7 @@ export const FINISHES = {
   sage: { name: "세이지", kind: "fabric", color: "#8f9b84" },
   bottle: { name: "딥 그린", kind: "fabric", color: "#46564b" },
   terra: { name: "테라코타", kind: "fabric", color: "#b8755a" },
-  navy: { name: "네이비", kind: "fabric", color: "#3d4a5f" },
+  navy: { name: "네이비", kind: "fabric", color: "#414955" },
   char: { name: "차콜", kind: "fabric", color: "#55534f" },
   camel: { name: "카멜 가죽", kind: "leather", color: "#a86f43" },
   oak: { name: "오크", kind: "wood", color: "#d0a878" },
@@ -32,7 +32,7 @@ export const FINISHES = {
 export const MOODS = {
   hotel: { name: "호텔 스위트", wall: "#d3c9bb", floor: "herring", tone: "#a98c6e", panel: "#7f5f47", glow: 0.5, bg: ["#ddd6cc", "#1e1b18"] },
   resort: { name: "호텔 라이트", wall: "#e4ddd2", floor: "stone", tone: "#d6cbbb", panel: "#c3a07a", glow: 0.25, bg: ["#e8e2d8", "#23201c"] },
-  night: { name: "호텔 나이트", wall: "#6f675f", floor: "herring", tone: "#6d4f3b", panel: "#4d392c", glow: 0.8, bg: ["#c9c0b6", "#171513"] },
+  night: { name: "호텔 나이트", wall: "#8b8177", floor: "herring", tone: "#76573f", panel: "#5d4536", glow: 0.45, trim: "#a3978a", top: "#a89c8f", bg: ["#c9c0b6", "#171513"] },
   oak: { name: "햇살 오크", wall: "#eee9e0", floor: "oak", tone: "#d3b591", glow: 0, bg: ["#ebe6dd", "#24221f"] },
   stone: { name: "고요한 스톤", wall: "#e3e1dc", floor: "stone", tone: "#c4bfb6", glow: 0, bg: ["#e0deda", "#212222"] },
 };
@@ -463,10 +463,15 @@ function buildFurniture(it) {
       B(w - 3, foot, d - 6, 0, 0, -1.5, plain("#3a3733", 0.8), 0);
       B(w, h - foot, d - 2.2, 0, foot, -1.1, dark, 0.6);
       const n = fr ? (w > 75 ? 2 : 1) : split(w, 48), cw = w / n;
+      if (!fr) {
+        // 윗판과 뒤판 이음매
+        B(w, 1.6, d, 0, h - 1.6, 0, dark, 0.4);
+        for (let i = 1; i < n; i++) B(0.5, h - foot - 4, 0.3, -w / 2 + cw * i, foot + 1, -d / 2 + 0.1, plain("#3b2c22", 0.9), 0);
+      }
       const rows = fr ? [0.42, 0.58] : [1];
       let y = foot + 0.4;
       for (const f of rows) {
-        const rh = (h - foot - 0.4) * f;
+        const rh = (h - foot - (fr ? 0.4 : 2)) * f;
         for (let i = 0; i < n; i++) {
           const x = -w / 2 + cw * (i + 0.5);
           B(cw - 0.5, rh - 0.5, 2, x, y, d / 2 - 1.3, main, 0.5);
@@ -604,8 +609,13 @@ function buildFurniture(it) {
       g.userData.own = [t, m];
       break;
     }
-    default:
-      B(w, h, d, 0, 0, 0, main, 1.5);
+    default: {
+      // 어떤 가구인지 모르니 받침, 몸통, 윗판만 있는 단정한 모양으로 그려요
+      const foot = Math.min(4, h * 0.08), lid = Math.min(2.5, h * 0.06);
+      B(w - 4, foot, d - 4, 0, 0, 0, plain("#3a3733", 0.8), 0);
+      B(w - 1, h - foot - lid - 0.4, d - 1, 0, foot, 0, main, 1);
+      B(w, lid, d, 0, h - lid, 0, finish("walnut"), 0.8);
+    }
   }
   return g;
 }
@@ -694,8 +704,8 @@ export function createStage(box, handlers) {
       floorMat = std({ map, bumpMap: map, bumpScale: md.floor === "stone" ? 0.6 : 1, roughness: md.floor === "stone" ? 0.42 : 0.55 });
     }
     const wallMat = mat(`wall${md.wall}`, () => std({ color: md.wall, roughness: 0.93, bumpMap: plaster(), bumpScale: 0.9 }));
-    const topMat = mat(`top${md.wall}`, () => std({ color: shade(md.wall, -0.2), roughness: 0.9 }));
-    const trim = plain("#f6f3ec", 0.5);
+    const topMat = mat(`top${md.wall}`, () => std({ color: md.top || shade(md.wall, -0.2), roughness: 0.9 }));
+    const trim = plain(md.trim || "#f6f3ec", 0.5);
 
     const W = room.w, D = room.d, H = room.h;
     const fg = new THREE.PlaneGeometry(W * M, D * M).rotateX(-Math.PI / 2);
@@ -793,7 +803,7 @@ export function createStage(box, handlers) {
       }
       // 위에서 볼 때 문과 창문 자리를 알려 주는 표시
       for (const { o, x0, x1 } of holes) {
-        const m = put(x0, x1, H + 0.4, H + 0.8, -WALL_T, 0, o.kind === "door" ? plain("#f6f1e8", 0.9) : plain("#9fc3d6", 0.6));
+        const m = put(x0, x1, H + 0.4, H + 0.8, -WALL_T, 0, o.kind === "door" ? plain("#f6f1e8", 0.9) : plain(dark.matches ? "#56678a" : "#9fc3d6", 0.6));
         if (m) {
           m.userData.plan = true;
           m.visible = view === "top";
@@ -817,7 +827,7 @@ export function createStage(box, handlers) {
         put(x1 - fr, x1, y0, y1, -WALL_T + 1, 0.8, trim);
         put(x0, x1, y1 - fr, y1, -WALL_T + 1, 0.8, trim);
         if (o.kind === "door") {
-          put(x0 + fr, x1 - fr, 0.5, y1 - fr, -6, -2, finish("ivory", -0.03));
+          put(x0 + fr, x1 - fr, 0.5, y1 - fr, -6, -2, md.panel ? plain(shade(md.panel, 0.04), 0.5) : finish("ivory", -0.03));
           const kx = o.swing === "slide" || o.hinge === "r" ? x0 + fr + 6 : x1 - fr - 6;
           put(kx - 1, kx + 1, 95, 109, -2, 1.5, brass());
         } else {
@@ -937,14 +947,14 @@ export function createStage(box, handlers) {
     if (view === "eye") return;
     for (const o of state.open) {
       const s = doorSwing(state.room, o);
-      if (s) flatPoly(s, "#6b5a48", 0.13, 0.016);
+      if (s) flatPoly(s, bad.has(o.id) ? "#d9412b" : "#6b5a48", bad.has(o.id) ? 0.28 : 0.13, 0.016);
     }
     const ring = (it, color, opacity, grow) => {
       const big = { ...it, w: it.w + grow * 2, d: it.d + grow * 2 };
       flatPoly(polyOf(big), color, opacity, 0.018);
     };
     for (const it of state.items) {
-      if (bad.has(it.id)) ring(it, "#e0402a", 0.5, 4);
+      if (bad.has(it.id)) ring(it, "#d9412b", 0.34, 3);
     }
     const it = state.items.find((i) => i.id === selected);
     if (it) {

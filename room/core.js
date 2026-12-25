@@ -15,7 +15,7 @@ export const TYPES = {
   office: { name: "컴퓨터 의자", w: 65, d: 65, h: 115, open: 0, fin: "char" },
   bed: { name: "침대", w: 150, d: 210, h: 110, open: 0, fin: "taupe" },
   night: { name: "협탁", w: 45, d: 40, h: 50, open: 30, fin: "walnut" },
-  wardrobe: { name: "옷장", w: 120, d: 60, h: 200, open: 60, fin: "ivory" },
+  wardrobe: { name: "옷장", w: 120, d: 60, h: 200, open: 60, fin: "walnut" },
   drawer: { name: "서랍장", w: 80, d: 45, h: 85, open: 45, fin: "walnut" },
   desk: { name: "책상", w: 120, d: 60, h: 73, open: 70, fin: "oak" },
   chair: { name: "의자", w: 48, d: 52, h: 80, open: 0, fin: "walnut" },
@@ -29,9 +29,10 @@ export const TYPES = {
   lamp: { name: "스탠드", w: 36, d: 36, h: 150, open: 0, fin: "ink" },
   plant: { name: "화분", w: 45, d: 45, h: 110, open: 0, fin: "clay" },
   rug: { name: "러그", w: 200, d: 140, h: 1, open: 0, fin: "cream" },
-  box: { name: "그 밖의 가구", w: 60, d: 60, h: 60, open: 0, fin: "clay" },
+  box: { name: "그 밖의 가구", w: 60, d: 60, h: 60, open: 0, fin: "oat" },
 };
 
+export const DOOR_MIN = 50; // 이보다 좁으면 문을 잘못 잰 것으로 봐요
 export const LIMITS = { room: [80, 2000], height: [150, 600], item: [1, 600], open: [0, 200] };
 
 export const round1 = (n) => Math.round(n * 10) / 10;
@@ -125,6 +126,15 @@ const isChair = (it) => it.type === "chair" || it.type === "office";
 // 의자는 책상 밑으로 밀어 넣을 수 있어요
 const tucked = (a, b) => (isChair(a) && isDesk(b)) || (isChair(b) && isDesk(a));
 
+// 등받이 자리: 앉는 쪽은 책상 밑으로 들어가도 등받이는 못 들어가요
+const chairBack = (c) =>
+  [[-c.w / 2, -c.d / 2], [c.w / 2, -c.d / 2], [c.w / 2, -c.d * 0.12], [-c.w / 2, -c.d * 0.12]].map(([x, z]) => toWorld(c, x, z));
+function tuckHit(a, b) {
+  const [chair, desk] = isChair(a) ? [a, b] : [b, a];
+  if (!sameLevel(chair.e, chair.e + chair.h, desk.e, desk.e + desk.h) || chair.h < desk.h) return 0;
+  return overlap(chairBack(chair), itemPoly(desk));
+}
+
 function obstacles(state, it) {
   const top = it.e + it.h;
   const list = [];
@@ -195,6 +205,7 @@ export function gaps(state, it) {
     }
     res[key] = {
       gap: Math.max(0, best.gap),
+      over: best.name === "벽" ? Math.max(0, -best.gap) : 0, // 벽을 넘어간 길이
       name: best.name,
       item: best.item,
       from: toWorld(it, ...mk(reach, best.across)),
@@ -212,6 +223,13 @@ function slack(state, it, key, depth = 0) {
   const turned = Math.round((it.r - g.item.r) / 90);
   const next = TURN[(((TURN.indexOf(key) + turned) % 4) + 4) % 4];
   return g.gap + slack(state, g.item, next, depth + 1);
+}
+
+// 가구의 면을 방 기준 방향으로 바꿔요. 비스듬히 돌린 가구는 null이에요.
+export function roomSide(it, key) {
+  if (it.r % 90) return null;
+  const sides = ["right", "front", "left", "back"]; // 시계 방향 (r=0일 때 오른쪽, 아래쪽, 왼쪽, 위쪽)
+  return ["오른쪽", "아래쪽", "왼쪽", "위쪽"][(sides.indexOf(key) + it.r / 90) % 4];
 }
 
 // 문·서랍을 열 때 쓰는 자리
@@ -316,7 +334,7 @@ export function josa(word, a, b) {
 export function check(state, quick = false) {
   const { room, items, cols, open } = state;
   const out = [];
-  const add = (level, text, ids = []) => out.push({ level, text, ids });
+  const add = (level, text, ids = [], door = null) => out.push({ level, text, ids, door });
 
   items.forEach((it, i) => {
     const poly = itemPoly(it);
@@ -335,7 +353,15 @@ export function check(state, quick = false) {
     if (flat(it)) return;
 
     for (const o of items.slice(i + 1)) {
-      if (flat(o) || tucked(it, o) || !sameLevel(it.e, top, o.e, o.e + o.h)) continue;
+      if (flat(o)) continue;
+      if (tucked(it, o)) {
+        if (tuckHit(it, o)) {
+          const [c, t] = isChair(it) ? [it, o] : [o, it];
+          add("bad", `${c.name} 등받이가 ${t.name}에 부딪혀요. 의자가 책상을 보게 돌리거나 더 빼 주세요.`, [c.id, t.id]);
+        }
+        continue;
+      }
+      if (!sameLevel(it.e, top, o.e, o.e + o.h)) continue;
       const v = overlap(poly, itemPoly(o));
       if (v) add("bad", `${josa(n, "과", "와")} ${josa(o.name, "이", "가")} ${fmt(Math.max(0.1, v))}cm 겹쳐요.`, [it.id, o.id]);
     }
@@ -348,7 +374,7 @@ export function check(state, quick = false) {
     const g = gaps(state, it);
     const blocked = it.open > 0 && g.front.gap < it.open - EPS;
     if (blocked) {
-      add("bad", `${n} 앞에 ${fmt(it.open)}cm가 필요한데 ${fmt(g.front.gap)}cm만 남아요.`, [it.id]);
+      add("bad", `${n} 앞에 ${fmt(it.open)}cm가 필요한데 ${fmt(g.front.gap)}cm만 남아요.`, g.front.item ? [it.id, g.front.item.id] : [it.id]);
     }
     // 양쪽에 딱 끼는 자리는 재는 오차에 약해요
     for (const [a, b] of [["left", "right"], ["back", "front"]]) {
@@ -362,7 +388,7 @@ export function check(state, quick = false) {
     for (const o of open) {
       const swing = doorSwing(room, o);
       if (swing && it.e < o.h - EPS && overlap(poly, swing)) {
-        add("bad", `방문이 열리다가 ${n}에 걸려요.`, [it.id]);
+        add("bad", `방문이 열리다가 ${n}에 걸려요.`, [it.id], o.id);
       }
       const f = wallFrame(room, o.side);
       const local = poly.map(([x, z]) => [
@@ -383,7 +409,7 @@ export function check(state, quick = false) {
   for (const c of cols) {
     for (const o of open) {
       const swing = doorSwing(room, o);
-      if (swing && overlap(colPoly(c), swing)) add("bad", "방문이 열리다가 기둥에 걸려요.");
+      if (swing && overlap(colPoly(c), swing)) add("bad", "방문이 열리다가 기둥에 걸려요.", [], o.id);
     }
   }
   open.forEach((o, i) => {
@@ -457,56 +483,139 @@ export function dragTo(state, it, x, z) {
   clampItem(state, it);
 }
 
-// 새 가구를 둘 빈자리 찾기. 벽에 등을 붙인 자리부터, 앞을 쓸 수 있고 남의 앞도 안 막는 곳을 골라요.
+// 새 가구를 둘 자리 찾기. 벽을 따라 놓아 보고, 걸리는 곳이 가장 적은 자리를 골라요.
 export function findSpot(state, it) {
   const { w, d } = state.room;
-  const swings = state.open.map((o) => doorSwing(state.room, o)).filter(Boolean);
-  const list = obstacles(state, it);
-  const zones = state.items.filter((o) => !flat(o) && !flat(it) && !tucked(it, o)).map(openZone).filter(Boolean);
-  const inside = (poly) => poly.every(([x, z]) => x > -EPS && z > -EPS && x < w + EPS && z < d + EPS);
-  const free = (strict) => {
-    const poly = itemPoly(it);
-    if (!inside(poly)) return false;
-    if (list.some((o) => overlap(poly, o.poly)) || (!flat(it) && swings.some((s) => overlap(poly, s)))) return false;
-    if (!strict) return true;
-    const mine = openZone(it);
-    if (mine && (!inside(mine) || list.some((o) => overlap(mine, o.poly)))) return false;
-    if (it.h > 60 && !flat(it) && state.open.some((o) => o.kind === "window" && it.e + it.h > o.sill + 40 && nearWall(state.room, poly, o))) return false;
-    return !zones.some((s) => overlap(poly, s));
-  };
-  const r0 = it.r;
   if (flat(it)) {
     it.x = w / 2;
     it.z = d / 2;
     clampItem(state, it);
     return true;
   }
-  for (const strict of [true, false]) {
-    for (const r of [0, 90, 270, 180]) {
-      it.r = r;
-      const [hx, hz] = half(it);
-      const len = r % 180 ? d - 2 * hz : w - 2 * hx;
-      for (let k = 0; k <= len + EPS; k += 5) {
-        it.x = r === 90 ? w - hx : r === 270 ? hx : hx + k;
-        it.z = r === 0 ? hz : r === 180 ? d - hz : hz + k;
-        if (free(strict)) return true;
+  const others = state.items.filter((o) => o.id !== it.id);
+  const trial = { ...state, items: [...others, it] };
+  const swings = state.open.map((o) => doorSwing(state.room, o)).filter(Boolean);
+  const free = () => {
+    const poly = itemPoly(it);
+    if (poly.some(([x, z]) => x < -EPS || z < -EPS || x > w + EPS || z > d + EPS)) return false;
+    const top = it.e + it.h;
+    return !others.some((o) => !flat(o) && sameLevel(it.e, top, o.e, o.e + o.h) && overlap(poly, itemPoly(o)))
+      && !state.cols.some((c) => sameLevel(it.e, top, 0, c.h) && overlap(poly, colPoly(c)))
+      && !swings.some((q) => overlap(poly, q));
+  };
+  const cost = (quick) => check(trial, quick).reduce((a, i) => a + (i.level === "bad" ? 10 : 2), 0);
+
+  // 의자는 비어 있는 책상 앞에, 책상을 보게 놓아요
+  if (isChair(it)) {
+    const seated = others.filter(isChair);
+    for (const t of others.filter(isDesk)) {
+      if (seated.some((c) => Math.hypot(c.x - t.x, c.z - t.z) < (t.d + c.d) / 2 + 15)) continue;
+      [it.x, it.z] = toWorld(t, 0, t.d / 2 + it.d * 0.22);
+      it.r = (t.r + 180) % 360;
+      const blocked = others.some((o) => o !== t && !flat(o) && overlap(itemPoly(it), itemPoly(o)));
+      if (!blocked) {
+        clampItem(state, it);
+        return true;
       }
     }
   }
-  it.r = r0;
-  const [hx, hz] = half(it);
-  for (let z = hz; z <= d - hz + EPS; z += 10) {
-    for (let x = hx; x <= w - hx + EPS; x += 10) {
+
+  const spots = [];
+  const tryHere = (extra) => {
+    if (!free()) return;
+    const near = it.h > 60 && state.open.some((o) => o.kind === "window" && it.e + it.h > o.sill + 40 && nearWall(state.room, itemPoly(it), o));
+    spots.push({ x: it.x, z: it.z, r: it.r, c: cost(true) + extra + (near ? 3 : 0) });
+  };
+  // 앞면이 잘 보이는 벽부터
+  [0, 270, 90, 180].forEach((r, n) => {
+    it.r = r;
+    const [hx, hz] = half(it);
+    const len = r % 180 ? d - 2 * hz : w - 2 * hx;
+    if (len < -EPS) return;
+    for (let k = 0; k <= len + EPS; k += 5) {
+      const at = Math.min(k, Math.max(0, len));
+      it.x = r === 90 ? w - hx : r === 270 ? hx : hx + at;
+      it.z = r === 0 ? hz : r === 180 ? d - hz : hz + at;
+      tryHere(n * 0.4);
+    }
+  });
+  if (!spots.length) {
+    it.r = 0;
+    const [hx, hz] = half(it);
+    for (let z = hz; z <= d - hz + EPS; z += 10) for (let x = hx; x <= w - hx + EPS; x += 10) {
       it.x = x;
       it.z = z;
-      if (free(false)) return true;
+      tryHere(0);
     }
   }
-  it.x = w / 2;
-  it.z = d / 2;
-  clampItem(state, it);
-  return false;
+  if (!spots.length) {
+    it.r = 0;
+    it.x = w / 2;
+    it.z = d / 2;
+    clampItem(state, it);
+    return false;
+  }
+  // 좋은 후보 몇 곳만 지나갈 길까지 따져요
+  spots.sort((a, b) => a.c - b.c);
+  const top = [];
+  for (const q of spots) {
+    if (top.length >= 8) break;
+    if (top.every((t) => Math.hypot(t.x - q.x, t.z - q.z) > 25)) top.push(q);
+  }
+  for (const q of top) {
+    Object.assign(it, { x: q.x, z: q.z, r: q.r });
+    q.c += cost(false) - cost(true);
+  }
+  top.sort((a, b) => a.c - b.c);
+  Object.assign(it, { x: top[0].x, z: top[0].z, r: top[0].r });
+  return cost(true) < 10;
 }
+
+// 안 맞는 곳을 푸는 가장 짧은 옮기기 (방 기준 방향과 cm). 없으면 null
+export function suggest(state, issue) {
+  if (issue.level !== "bad" || !issue.ids.length) return null;
+  const badOf = (st) => check(st, true).filter((i) => i.level === "bad").length;
+  const before = badOf(state);
+  let best = null;
+  for (const id of issue.ids.slice(0, 2)) {
+    const it = state.items.find((i) => i.id === id);
+    if (!it) continue;
+    const [hx, hz] = half(it), { w, d } = state.room;
+    const room = { 왼쪽: [-1, 0, it.x - hx], 오른쪽: [1, 0, w - it.x - hx], 위쪽: [0, -1, it.z - hz], 아래쪽: [0, 1, d - it.z - hz] };
+    for (const [way, [dx, dz, max]] of Object.entries(room)) {
+      const ok = (n) => {
+        const moved = { ...it, x: it.x + dx * n, z: it.z + dz * n };
+        const st = { ...state, items: state.items.map((i) => (i.id === id ? moved : i)) };
+        const list = check(st, true).filter((i) => i.level === "bad");
+        return list.length < before && !list.some((i) => i.ids.includes(id));
+      };
+      const limit = Math.min(max, best ? best.cm - 1 : 300);
+      for (let n = 5; n < limit + 5; n += 5) {
+        const far = Math.min(n, Math.floor(limit));
+        if (far <= 0) break;
+        if (!ok(far)) continue;
+        let cm = far;
+        while (cm > 1 && far - cm < 5 && ok(cm - 1)) cm--;
+        best = { id, name: it.name, way, cm, dx, dz };
+        break;
+      }
+    }
+  }
+  if (best) return best;
+  // 옮겨서 안 풀리면 제자리에서 돌려 봐요
+  for (const id of issue.ids.slice(0, 2)) {
+    const it = state.items.find((i) => i.id === id);
+    if (!it) continue;
+    for (const turn of [90, 270, 180]) {
+      const turned = { ...it, r: (it.r + turn) % 360 };
+      clampItem(state, turned);
+      const list = check({ ...state, items: state.items.map((i) => (i.id === id ? turned : i)) }, true).filter((i) => i.level === "bad");
+      if (list.length < before && !list.some((i) => i.ids.includes(id))) return { id, name: it.name, turn };
+    }
+  }
+  return null;
+}
+
 // 문이나 창문이 있는 벽 자리에 바짝 붙었는지
 function nearWall(room, poly, o) {
   const f = wallFrame(room, o.side);
@@ -570,7 +679,7 @@ export function sanitize(raw, finishes, moods) {
       const kind = one(o.kind, ["door", "window"], "door");
       const side = one(o.side, Object.keys(SIDES), "n");
       const len = wallFrame(room, side).len;
-      const w = n(o.w, [20, len], 80);
+      const w = n(o.w, [kind === "door" ? DOOR_MIN : 20, len], 80);
       const sill = kind === "door" ? 0 : n(o.sill, [0, room.h - 20], 90);
       return {
         id: newId(), kind, side, w, pos: n(o.pos, [0, len - w], 0), sill, h: n(o.h, [20, room.h - sill], 120),
