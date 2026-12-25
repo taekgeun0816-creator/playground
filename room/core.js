@@ -232,7 +232,12 @@ export function pathWidths(state) {
   const nx = Math.max(1, Math.floor(W / cell)), nz = Math.max(1, Math.floor(D / cell));
   const px = (i) => ((i + 0.5) * W) / nx, pz = (j) => ((j + 0.5) * D) / nz;
   const solid = state.items.filter((i) => !flat(i) && !isChair(i) && i.e < 190);
-  const polys = [...solid.map(itemPoly), ...state.cols.map(colPoly)];
+  // 멀리 있는 가구는 감싸는 원으로 먼저 걸러 내서 빠르게 계산해요
+  const round = (poly) => {
+    const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length, cz = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+    return { poly, cx, cz, r: Math.max(...poly.map(([x, z]) => Math.hypot(x - cx, z - cz))) };
+  };
+  const polys = [...solid.map(itemPoly), ...state.cols.map(colPoly)].map(round);
   const clear = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -240,7 +245,7 @@ export function pathWidths(state) {
       let c = Math.min(x, z, W - x, D - z);
       for (const p of polys) {
         if (c <= 0) break;
-        c = Math.min(c, distToPoly(p, x, z));
+        if (Math.hypot(x - p.cx, z - p.cz) - p.r < c) c = Math.min(c, distToPoly(p.poly, x, z));
       }
       clear[j * nx + i] = c;
     }
@@ -272,9 +277,12 @@ export function pathWidths(state) {
   const out = new Map();
   for (const it of solid) {
     const poly = itemPoly(it);
+    const [hx, hz] = half(it);
+    const from = (c, h, len, n) => clamp(Math.floor(((c - h - 45) / len) * n), 0, n - 1);
+    const to = (c, h, len, n) => clamp(Math.ceil(((c + h + 45) / len) * n), 0, n - 1);
     let v = 0;
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
+    for (let j = from(it.z, hz, D, nz); j <= to(it.z, hz, D, nz); j++) {
+      for (let i = from(it.x, hx, W, nx); i <= to(it.x, hx, W, nx); i++) {
         const k = j * nx + i;
         if (best[k] > v && distToPoly(poly, px(i), pz(j)) <= 45) v = best[k];
       }
@@ -293,7 +301,8 @@ export function josa(word, a, b) {
   return word + (c % 28 ? a : b);
 }
 
-export function check(state) {
+// quick: 끄는 동안에는 시간이 걸리는 길 계산을 건너뛰어요
+export function check(state, quick = false) {
   const { room, items, cols, open } = state;
   const out = [];
   const add = (level, text, ids = []) => out.push({ level, text, ids });
@@ -326,13 +335,14 @@ export function check(state) {
     }
 
     const g = gaps(state, it);
-    if (it.open > 0 && g.front.gap < it.open - EPS) {
+    const blocked = it.open > 0 && g.front.gap < it.open - EPS;
+    if (blocked) {
       add("bad", `${n} 앞에 ${fmt(it.open)}cm가 필요한데 ${fmt(g.front.gap)}cm만 남아요.`, [it.id]);
     }
     // 양쪽에 딱 끼는 자리는 재는 오차에 약해요
     for (const [a, b] of [["left", "right"], ["back", "front"]]) {
       const sum = g[a].gap + g[b].gap;
-      if (sum < TIGHT - EPS && outBy <= EPS) {
+      if (sum < TIGHT - EPS && outBy <= EPS && !(blocked && a === "back")) {
         add("warn", `${n} 자리가 빠듯해요. 양쪽을 합쳐 ${fmt(sum)}cm만 남으니 다시 재 봐요.`, [it.id]);
       }
     }
@@ -376,7 +386,7 @@ export function check(state) {
     }
   });
 
-  const paths = pathWidths(state);
+  const paths = quick ? null : pathWidths(state);
   if (paths) {
     for (const it of items) {
       const v = paths.get(it.id);

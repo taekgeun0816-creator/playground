@@ -78,8 +78,8 @@ function travel(from, to) {
   render();
 }
 
-function refresh() {
-  issues = C.check(state);
+function refresh(quick = false) {
+  issues = C.check(state, quick);
   const bad = new Set(issues.filter((i) => i.level === "bad").flatMap((i) => i.ids));
   stage?.update(state, selected, bad);
   $("undo").disabled = !past.length;
@@ -302,6 +302,7 @@ function addItem(it, message) {
   const free = C.findSpot(state, it);
   selected = it.id;
   change(() => state.items.push(it), { rerender: true });
+  toPanel();
   toast(free ? message : "빈자리가 없어 가운데에 두었어요. 다른 가구를 옮겨 봐요.");
 }
 
@@ -331,7 +332,7 @@ function itemTab() {
         addItem(C.makeItem(p.type, over), all ? "읽은 크기가 맞는지 확인해 주세요." : "못 읽은 크기가 있어요. 빈 곳은 흔한 크기로 넣었어요.");
       })),
     state.items.length > 0 && group("놓은 가구", h("ul", { cls: "list" }, state.items.map((i) =>
-      h("li", {}, h("button", { type: "button", onclick: () => select(i.id) },
+      h("li", {}, h("button", { type: "button", onclick: () => { select(i.id); toPanel(); } },
         h("span", { cls: `dot sw-${FINISHES[i.fin].kind}`, style: `background-color:${FINISHES[i.fin].color}` }),
         h("span", {}, i.name, h("small", {}, `${C.fmt(i.w)} × ${C.fmt(i.d)} × ${C.fmt(i.h)}cm`)),
         !i.ok && h("span", { cls: "tag" }, "크기 확인 전")))))),
@@ -373,7 +374,7 @@ function itemEditor(it) {
 
   return [
     h("div", {},
-      h("button", { type: "button", cls: "back", onclick: () => select(null) }, "← 가구 더 넣기"),
+      h("button", { type: "button", cls: "back", onclick: () => { select(null); toPanel(); } }, "← 가구 더 넣기"),
       h("div", { cls: "head" }, h("h2", {}, it.name))),
     group("크기",
       h("div", { cls: "row" }, num("가로", () => it.w, resize("w"), C.LIMITS.item), num("깊이", () => it.d, resize("d"), C.LIMITS.item), num("높이", () => it.h, resize("h"), C.LIMITS.item)),
@@ -425,9 +426,9 @@ function checkTab() {
         : issues.length ? "들어가지만 확인할 곳이 있어요." : "걸리는 곳 없이 들어가요.";
     box.replaceChildren(
       h("p", { cls: "verdict" }, verdict),
-      ...(!state.items.length ? [btn("가구 넣으러 가기", () => setTab("item"), "main")] : []),
+      ...(!state.items.length ? [btn("가구 넣으러 가기", () => { setTab("item"); toPanel(); }, "main")] : []),
       h("ul", { cls: "list" }, issues.map((i) => h("li", {}, i.ids.length
-        ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: () => { setView("top"); select(i.ids[0]); } }, h("span", {}, i.text))
+        ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: () => { setView("top"); select(i.ids[0]); toPanel(); } }, h("span", {}, i.text))
         : h("div", { cls: `issue is-${i.level}` }, h("span", {}, i.text))))),
       ...(state.sample && state.items.length ? [h("p", { cls: "hint" }, "아직 예시 방 크기예요. 방을 재서 넣어야 믿을 수 있어요.")] : []),
       ...(guess.length ? [h("p", { cls: "hint" }, `크기를 아직 확인하지 않은 가구: ${guess.map((g) => g.name).join(", ")}`)] : []),
@@ -454,6 +455,12 @@ function render() {
     b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   });
 }
+// 휴대폰에서는 방 그림을 화면 맨 위에 붙이고, 입력 칸을 처음부터 보여 줘요
+function toPanel() {
+  if (!matchMedia("(max-width: 860px)").matches) return;
+  const top = document.querySelector(".app").getBoundingClientRect().top + scrollY;
+  window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 function setTab(t) {
   tab = t;
   if (t !== "item") selected = null;
@@ -471,6 +478,7 @@ document.querySelectorAll("[data-tab]").forEach((b, i, all) => {
   b.addEventListener("click", () => {
     if (b.dataset.tab === "item") selected = null;
     setTab(b.dataset.tab);
+    toPanel();
   });
   b.addEventListener("keydown", (e) => {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -503,7 +511,7 @@ function diagram(kind) {
   const door = (hotFill) => poly([on(true, 0.3, 0), on(true, 0.62, 0), on(true, 0.62, 0.78), on(true, 0.3, 0.78)], hotFill);
   const win = (hotFill) => poly([on(false, 0.3, 0.35), on(false, 0.75, 0.35), on(false, 0.75, 0.8), on(false, 0.3, 0.8)], hotFill);
   const kids = [
-    poly([P.a2, P.b2, P.c2, P.f], "color-mix(in srgb, var(--accent) 12%, var(--surface))"),
+    poly([P.a2, P.b2, P.c2, P.f], "var(--line-strong)"),
     poly([P.a, P.b, P.b2, P.a2], "var(--surface)"), poly([P.b, P.c, P.c2, P.b2], "var(--surface)"),
     door("var(--bg)"), win("var(--bg)"),
   ];
@@ -511,9 +519,24 @@ function diagram(kind) {
   if (kind === "w") kids.push(hot(drop(P.b2), drop(P.c2)), label(232, 172 + 18, "가로"));
   if (kind === "d") kids.push(hot(drop(P.a2), drop(P.b2)), label(88, 172 + 18, "세로"));
   if (kind === "h") kids.push(hot(P.b, P.b2), label(190, 72, "높이"));
-  if (kind === "door") kids.push(hot(on(true, 0, 0.12), on(true, 0.3, 0.12)), hot(on(true, 0.3, 0.45), on(true, 0.62, 0.45)), label(52, 183, "① 모서리에서"), label(100, 48, "② 폭"));
-  if (kind === "win") kids.push(hot(on(false, 0, 0.6), on(false, 0.3, 0.6)), hot(on(false, 0.3, 0.6), on(false, 0.75, 0.6)), hot(on(false, 0.5, 0), on(false, 0.5, 0.35)), label(176, 30, "①"), label(226, 46, "②"), label(240, 138, "③"));
+  if (kind === "door") kids.push(hot(on(true, 0, 0.12), on(true, 0.3, 0.12)), hot(on(true, 0.3, 0.45), on(true, 0.62, 0.45)), label(56, 128, "①"), label(95, 92, "②"));
+  if (kind === "win") kids.push(hot(on(false, 0, 0.6), on(false, 0.3, 0.6)), hot(on(false, 0.3, 0.6), on(false, 0.75, 0.6)), hot(on(false, 0.5, 0), on(false, 0.5, 0.35)), label(177, 66, "①"), label(224, 66, "②"), label(236, 130, "③"));
   return s("svg", { viewBox: "0 18 320 184", role: "img", "aria-label": "잴 곳을 주황색으로 표시한 방 그림" }, kids);
+}
+
+// 위에서 본 방 그림에서 벽을 눌러 골라요
+function wallPick(w, d, value, set) {
+  const k = 104 / Math.max(w, d);
+  const box = h("div", { cls: "walls", role: "group", "aria-label": "어느 벽에 있나요?" });
+  const room = h("span", { cls: "walls-room", style: `width:${Math.max(48, w * k)}px;height:${Math.max(48, d * k)}px`, "aria-hidden": "true" }, "방");
+  const make = (side) => h("button", { type: "button", cls: `wall-${side}`, "aria-pressed": String(side === value), onclick: () => {
+    room.dataset.side = side;
+    [...box.querySelectorAll("button")].forEach((b) => b.setAttribute("aria-pressed", String(b.classList.contains(`wall-${side}`))));
+    set(side);
+  } }, C.SIDES[side]);
+  room.dataset.side = value;
+  box.append(make("n"), make("w"), room, make("e"), make("s"));
+  return box;
 }
 
 function openWizard() {
@@ -557,6 +580,7 @@ function openWizard() {
     const had = state.items.length;
     change(() => { state = next; }, { rerender: true });
     setView("3d");
+    toPanel();
     toast(had ? "새 방을 만들었어요. 되돌리기를 누르면 예전 방이 나와요." : "방이 생겼어요. 이제 가구를 놓아 봐요.");
   };
   const draw = () => {
@@ -581,11 +605,10 @@ function openWizard() {
     on && diagram(st.pic),
     on && h("p", { cls: "hint" }, st.tip),
     st.toggle && h("label", { cls: "sure" }, h("input", { type: "checkbox", checked: on, onchange: (e) => { v[st.toggle[0]] = e.target.checked; draw(); } }), st.toggle[1]),
-    on && st.side && sel("어느 벽에 있나요? (위에서 본 그림 기준)", C.SIDES, st.side),
+    on && st.side && h("div", { cls: "field" }, `어느 벽에 있나요? 위아래 벽이 가로(${C.fmt(parseNum(v.w))}cm)예요.`, wallPick(parseNum(v.w), parseNum(v.d), v[st.side], (x) => { v[st.side] = x; })),
     on && h("div", { cls: "row" }, inputs),
     on && st.more && h("div", { cls: "row two" }, sel("여는 방법", SWING, "dswing"), sel("경첩 쪽", HINGE, "dhinge")),
-    err,
-    h("div", { cls: "btns" }, at > 0 && btn("이전", () => { at--; draw(); }), h("button", { type: "submit", cls: "btn main" }, at === STEPS.length - 1 ? "방 만들기" : "다음"))));
+    h("div", { cls: "foot" }, err, h("div", { cls: "btns" }, at > 0 && btn("이전", () => { at--; draw(); }), h("button", { type: "submit", cls: "btn main" }, at === STEPS.length - 1 ? "방 만들기" : "다음")))));
     dlg.scrollTop = 0;
     if (on && at < 3) dlg.querySelector("input")?.focus();
   };
@@ -674,7 +697,7 @@ function setView(v) {
 
 function startStage() {
   try {
-    let pending = false;
+    let pending = false, dragging = false;
     stage = createStage($("stage"), {
       onDraw: paintNotes,
       onSelect: (id, tap) => {
@@ -684,15 +707,17 @@ function startStage() {
       onDrag: (id, x, z) => {
         const it = state.items.find((i) => i.id === id);
         if (!it) return;
+        dragging = true;
         C.dragTo(state, it, x, z);
         if (pending) return;
         pending = true;
         requestAnimationFrame(() => {
           pending = false;
-          refresh();
+          if (dragging) refresh(true);
         });
       },
       onDrop: () => {
+        dragging = false;
         commit();
         refresh();
       },
@@ -713,7 +738,10 @@ document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("clic
 $("fit").addEventListener("click", () => stage?.fit());
 $("undo").addEventListener("click", () => travel(past, future));
 $("redo").addEventListener("click", () => travel(future, past));
-$("pill").addEventListener("click", () => setTab("check"));
+$("pill").addEventListener("click", () => {
+  setTab("check");
+  toPanel();
+});
 
 $("stage").addEventListener("keydown", (e) => {
   const it = cur();
