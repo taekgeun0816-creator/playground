@@ -372,6 +372,8 @@ function itemEditor(it) {
   }, step === n ? "on" : "", { "aria-pressed": String(step === n) })));
   const mid = h("span", { cls: "mid", style: "grid-area:2/2" }, `${step}cm`);
 
+  const finName = h("span", { cls: "fin" }, FINISHES[it.fin].name);
+
   return [
     h("div", {},
       h("button", { type: "button", cls: "back", onclick: () => { select(null); toPanel(); } }, "← 가구 더 넣기"),
@@ -391,10 +393,11 @@ function itemEditor(it) {
         num("왼쪽 벽에서", () => it.x - C.half(it)[0], (v) => { it.x = v + C.half(it)[0]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.w - C.half(it)[0] * 2)]),
         num("위쪽 벽에서", () => it.z - C.half(it)[1], (v) => { it.z = v + C.half(it)[1]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.d - C.half(it)[1] * 2)])),
       h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("15°씩", () => turn(15)))),
-    group("색과 재질", h("div", { cls: "sw" }, Object.entries(FINISHES).map(([id, f]) =>
+    h("section", { cls: "group" }, h("h2", {}, "색과 재질 ", finName), h("div", { cls: "sw" }, Object.entries(FINISHES).map(([id, f]) =>
       h("button", { type: "button", cls: `sw-${f.kind}`, style: `background-color:${f.color}`, "aria-label": f.name, title: f.name, "aria-pressed": String(it.fin === id),
         onclick: (e) => {
           change(() => { it.fin = id; });
+          finName.textContent = f.name;
           [...e.currentTarget.parentNode.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
         } })))),
     it.type !== "rug" && group("쓸 때 필요한 공간",

@@ -190,17 +190,28 @@ export function gaps(state, it) {
       const g = Math.max(0, near - reach);
       if (g < best.gap) {
         const at = local.filter((p) => sign * p[axis] < near + 0.01).map((p) => p[axis === 0 ? 1 : 0]);
-        best = { gap: g, name: o.name, across: (Math.min(...at) + Math.max(...at)) / 2 };
+        best = { gap: g, name: o.name, item: o.item, across: (Math.min(...at) + Math.max(...at)) / 2 };
       }
     }
     res[key] = {
       gap: Math.max(0, best.gap),
       name: best.name,
+      item: best.item,
       from: toWorld(it, ...mk(reach, best.across)),
       to: toWorld(it, ...mk(reach + Math.max(0, best.gap), best.across)),
     };
   }
   return res;
+}
+
+// 그쪽으로 밀 수 있는 여유. 옆이 가구면 그 가구 너머까지 이어서 더해요.
+const TURN = ["right", "front", "left", "back"]; // 시계 방향으로 90도씩
+function slack(state, it, key, depth = 0) {
+  const g = gaps(state, it)[key];
+  if (!g.item || depth > 6 || (g.item.r - it.r) % 90) return g.gap;
+  const turned = Math.round((it.r - g.item.r) / 90);
+  const next = TURN[(((TURN.indexOf(key) + turned) % 4) + 4) % 4];
+  return g.gap + slack(state, g.item, next, depth + 1);
 }
 
 // 문·서랍을 열 때 쓰는 자리
@@ -341,7 +352,8 @@ export function check(state, quick = false) {
     }
     // 양쪽에 딱 끼는 자리는 재는 오차에 약해요
     for (const [a, b] of [["left", "right"], ["back", "front"]]) {
-      const sum = g[a].gap + g[b].gap;
+      if (g[a].gap + g[b].gap >= TIGHT - EPS) continue;
+      const sum = slack(state, it, a) + slack(state, it, b);
       if (sum < TIGHT - EPS && outBy <= EPS && !(blocked && a === "back")) {
         add("warn", `${n} 자리가 빠듯해요. 양쪽을 합쳐 ${fmt(sum)}cm만 남으니 다시 재 봐요.`, [it.id]);
       }
@@ -388,11 +400,17 @@ export function check(state, quick = false) {
 
   const paths = quick ? null : pathWidths(state);
   if (paths) {
+    const narrow = new Map(); // 같은 곳을 지나는 가구는 한 줄로 묶어요
     for (const it of items) {
       const v = paths.get(it.id);
-      if (v == null || it.e > 0) continue;
-      if (v < 20) add("bad", `문에서 ${it.name}까지 갈 길이 막혀 있어요.`, [it.id]);
-      else if (v < PATH_OK - 5) add("warn", `문에서 ${it.name}까지 가장 좁은 곳이 약 ${Math.round(v / 5) * 5}cm예요. ${PATH_OK}cm는 되어야 편해요.`, [it.id]);
+      if (v == null || it.e > 0 || v >= PATH_OK - 5) continue;
+      const k = v < 20 ? 0 : Math.round(v / 5) * 5;
+      narrow.set(k, [...(narrow.get(k) || []), it]);
+    }
+    for (const [k, list] of narrow) {
+      const who = list.map((i) => i.name).join(", "), ids = list.map((i) => i.id);
+      if (!k) add("bad", `문에서 ${who}까지 갈 길이 막혀 있어요.`, ids);
+      else add("warn", `문에서 ${who}까지 가장 좁은 곳이 약 ${k}cm예요. ${PATH_OK}cm는 되어야 편해요.`, ids);
     }
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === "bad" ? -1 : 1));
