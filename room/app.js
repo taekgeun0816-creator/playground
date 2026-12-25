@@ -326,7 +326,8 @@ function addItem(it, message) {
   selected = it.id;
   change(() => state.items.push(it), { rerender: true });
   toPanel();
-  if (!free) toast("이대로는 놓을 자리가 없어요. ‘확인’에서 정리해 봐요.");
+  if (!free && message?.includes("읽")) toast(`${message} 놓을 자리는 ‘확인’에서 찾아 봐요.`);
+  else if (!free) toast("이대로는 놓을 자리가 없어요. ‘확인’에서 정리해 봐요.");
   else if (message) toast(message);
 }
 
@@ -408,7 +409,7 @@ function itemEditor(it) {
     });
     if (rows[0].side) rows.sort((a, b) => "위왼오아".indexOf(a.side[0]) - "위왼오아".indexOf(b.side[0]));
     gapBox.replaceChildren(...rows.flatMap(({ name, g: q }) => [h("dt", {}, name),
-      h("dd", {}, q.over > 0.05 ? `벽을 ${C.fmt(q.over)}cm 넘음` : q.gap < 0.05 ? `${q.name}에 붙음` : `${C.josa(q.name, "과", "와")} ${C.fmt(q.gap)}cm`)]));
+      h("dd", {}, q.over > 0.05 ? `벽을 ${C.fmt(q.over)}cm 넘음` : q.gap < 0.05 && q.item && C.overlap(C.itemPoly(it), C.itemPoly(q.item)) ? `${C.josa(q.name, "과", "와")} 겹침` : q.gap < 0.05 ? `${q.name}에 붙음` : `${C.josa(q.name, "과", "와")} ${C.fmt(q.gap)}cm`)]));
   };
   paintGaps();
   live.push(paintGaps);

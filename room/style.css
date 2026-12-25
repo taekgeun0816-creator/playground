@@ -66,6 +66,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .icon:disabled { opacity: 0.3; cursor: default; }
 .pill { border: 0; min-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--good); }
 .turn { margin-left: auto; border: 0; min-height: 44px; padding: 0 13px; border-radius: 12px; background: var(--glass); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pill[hidden] ~ #zoom { margin-left: auto; }
 .pill.is-bad { color: var(--bad); }
 .pill.is-warn { color: var(--warn); }
 .pill.is-tip { color: var(--muted); font-weight: 500; cursor: default; text-align: left; line-height: 1.35; }
@@ -224,6 +225,8 @@ details[open] summary::after { transform: rotate(-135deg); }
   .stage { height: 50vh; height: 50svh; min-height: 270px; border-radius: 0; }
   .stage canvas:focus-visible { border-radius: 0; }
   .panel { margin: 0 -16px; border-width: 0 0 1px; border-radius: 0; }
+  /* 아래로 내려도 탭은 방 그림 밑에 남아 있어요 */
+  .tabs { position: sticky; top: max(50vh, 270px); top: max(50svh, 270px); z-index: 2; background: var(--surface); }
   .body { padding: 18px 16px 28px; }
   .start { margin: -18px -16px 0; padding: 18px 16px; }
 }
@@ -238,6 +241,7 @@ details[open] summary::after { transform: rotate(-135deg); }
   .app { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .stage { height: 100svh; min-height: 0; }
   .stage-wrap { margin-right: 0; }
+  .tabs { top: 0; }
   .panel { margin-left: 0; }
 }
 

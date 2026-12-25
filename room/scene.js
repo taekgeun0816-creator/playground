@@ -893,7 +893,20 @@ export function createStage(box, handlers) {
         if (o.kind === "door") {
           put(x0 + fr, x1 - fr, 0.5, y1 - fr, -6, -2, md.panel ? plain(shade(md.panel, 0.04), 0.5) : finish("ivory", -0.03));
           const kx = o.swing === "slide" || o.hinge === "r" ? x0 + fr + 6 : x1 - fr - 6;
-          put(kx - 1, kx + 1, 95, 109, -2, 1.5, brass());
+const line = plain(shade(md.panel || "#ece7dd", -0.05), 0.55), top = y1 - fr;
+          // 문짝의 테두리 선과 손잡이
+          for (const [a, b] of [[14, top * 0.42], [top * 0.42 + 12, top - 14]]) {
+            const l = x0 + fr + 12, r = x1 - fr - 12;
+            if (r - l < 15 || b - a < 15) continue;
+            put(l, r, a, a + 1.2, -2, -1.4, line);
+            put(l, r, b - 1.2, b, -2, -1.4, line);
+            put(l, l + 1.2, a, b, -2, -1.4, line);
+            put(r - 1.2, r, a, b, -2, -1.4, line);
+          }
+          const way = kx < (x0 + x1) / 2 ? 1 : -1;
+          put(kx - 2.2, kx + 2.2, 92, 108, -2, -1.2, brass());
+          put(kx - 0.9, kx + 0.9, 100, 101.8, -1.2, 3, brass());
+          put(Math.min(kx, kx + way * 13), Math.max(kx, kx + way * 13), 100, 101.8, 2, 3.4, brass());
         } else {
           put(x0, x1, y0, y0 + fr, -WALL_T + 1, 1.6, trim);
           const n = Math.max(1, Math.round(o.w / 90));
@@ -1093,14 +1106,29 @@ export function createStage(box, handlers) {
     }
     invalidate();
   }
+  // 서 있을 수 있는 자리인지: 가구 안이 아니면 돼요 (러그와 높이 걸린 가구는 빼고)
+  const solidAt = (x, z, gap) => state.items.some((it) => {
+    if (it.type === "rug" || it.e > 120) return false;
+    const a = (it.r * Math.PI) / 180, dx = x - it.x, dz = z - it.z;
+    return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < it.w / 2 + gap && Math.abs(dz * Math.cos(a) - dx * Math.sin(a)) < it.d / 2 + gap;
+  }) || state.cols.some((c) => x > c.x - gap && x < c.x + c.w + gap && z > c.z - gap && z < c.z + c.d + gap);
+  // 방이 가장 넓게 보이는 자리에서 시작해요. 문 쪽을 조금 더 좋아해요.
   function enterEye() {
-    const door = state.open.find((o) => o.kind === "door");
-    const { d } = state.room;
+    const { w, d } = state.room, door = state.open.find((o) => o.kind === "door");
+    const m = Math.min(45, w / 4, d / 4);
+    const spots = [[m, m], [w - m, m], [m, d - m], [w - m, d - m], [w / 2, d - m], [w / 2, m], [m, d / 2], [w - m, d / 2], [w / 2, d / 2]].map((p) => ({ p, s: 0 }));
     if (door) {
       const f = wallFrame(state.room, door.side), a = door.pos + door.w / 2;
-      eye.position.set(X(f.o[0] + f.t[0] * a + f.n[0] * 25), 1.55, Z(f.o[1] + f.t[1] * a + f.n[1] * 25));
-    } else eye.position.set(0, 1.55, (d / 2 - 30) * M);
-    eye.position.y = Math.min(1.55, (state.room.h - 15) * M);
+      spots.push({ p: [f.o[0] + f.t[0] * a + f.n[0] * m, f.o[1] + f.t[1] * a + f.n[1] * m], s: 25 });
+    }
+    for (const q of spots) {
+      const [x, z] = q.p;
+      let room = 0;
+      while (room < 100 && !solidAt(x, z, room + 5)) room += 5;
+      q.s += Math.hypot(x - w / 2, z - d / 2) * 0.5 + room * 1.5 + (z > d / 2 ? 30 : 0) - (solidAt(x, z, 10) ? 1000 : 0);
+    }
+    const [x, z] = spots.sort((a, b) => b.s - a.s)[0].p;
+    eye.position.set(X(x), Math.min(1.55, (state.room.h - 15) * M), Z(z));
     yaw = Math.atan2(eye.position.x, eye.position.z);
     if (Math.hypot(eye.position.x, eye.position.z) < 0.1) yaw = 0;
     pitch = -0.16;
@@ -1252,7 +1280,10 @@ export function createStage(box, handlers) {
       if (view === "eye") {
         aim(e);
         const h = ray.intersectObject(floor, false)[0];
-        if (h) walkTo(h.point.x, h.point.z);
+        // 가구를 눌렀으면 그 가구 앞까지만 가요
+        const f = ray.intersectObjects([...nodes.values()].filter((n) => n.sh.visible).map((n) => n.hit), false)[0];
+        const to = f && (!h || f.distance < h.distance) ? f : h;
+        if (to) walkTo(to.point.x, to.point.z);
       } else handlers.onSelect(press.item || null, true);
     }
     if (!pointers.size) press = null;
@@ -1267,6 +1298,18 @@ export function createStage(box, handlers) {
     handlers.onWalk?.();
     const to = [Math.min(hw, Math.max(-hw, x)), Math.min(hd, Math.max(-hd, z))];
     const from = [eye.position.x, eye.position.z];
+    // 가는 길에 가구가 있으면 그 앞에서 멈춰요
+    const cm = (k) => [(from[0] + (to[0] - from[0]) * k) / M + state.room.w / 2, (from[1] + (to[1] - from[1]) * k) / M + state.room.d / 2];
+    const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.04));
+    if (!solidAt(...cm(0), 25)) {
+      for (let k = 1; k <= n; k++) {
+        if (!solidAt(...cm(k / n), 25)) continue;
+        const e = (k - 1) / n;
+        to[0] = from[0] + (to[0] - from[0]) * e;
+        to[1] = from[1] + (to[1] - from[1]) * e;
+        break;
+      }
+    }
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       eye.position.x = to[0];
       eye.position.z = to[1];

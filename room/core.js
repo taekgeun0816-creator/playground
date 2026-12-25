@@ -338,7 +338,11 @@ export function josa(word, a, b) {
 export function check(state, quick = false, focus = null) {
   const { room, items, cols, open } = state;
   const out = [];
-  const add = (level, text, ids = [], door = null) => out.push({ level, text, ids, door });
+  const hits = new Set(); // 이미 겹친 가구에는 빠듯하다는 말을 덧붙이지 않아요
+  const add = (level, text, ids = [], door = null) => {
+    if (text.endsWith("겹쳐요.")) ids.forEach((id) => hits.add(id));
+    out.push({ level, text, ids, door });
+  };
 
   const moved = focus && items.find((i) => i.id === focus);
   const frontCheck = (it) => {
@@ -394,7 +398,7 @@ export function check(state, quick = false, focus = null) {
     for (const [a, b] of [["left", "right"], ["back", "front"]]) {
       if (g[a].gap + g[b].gap >= TIGHT - EPS) continue;
       const sum = slack(state, it, a) + slack(state, it, b);
-      if (sum < TIGHT - EPS && outBy <= EPS && !(blocked && a === "back")) {
+      if (sum < TIGHT - EPS && outBy <= EPS && !hits.has(it.id) && !(blocked && a === "back")) {
         add("warn", `${n} 자리가 빠듯해요. 양쪽을 합쳐 ${fmt(sum)}cm만 남으니 다시 재 봐요.`, [it.id]);
       }
     }
@@ -667,7 +671,7 @@ export function arrange(state, limit = 1200) {
   // 다른 가구가 없을 때 놓을 수 있는 자리들
   const spotsOf = (it) => {
     const out = [], seen = new Set();
-    const put = (x, z, r, home) => {
+    const put = (x, z, r, home, extra = 0) => {
       const t = { ...it, x, z, r }, poly = itemPoly(t), q = rect(poly);
       const key = [round1(x), round1(z), r].join();
       if (seen.has(key) || !inside(q)) return;
@@ -677,7 +681,7 @@ export function arrange(state, limit = 1200) {
       if (colRects.some((c) => it.e < c.h - EPS && (hit(q, c.q) || hit(qz, c.q)))) return;
       if (it.e < 200 && swings.some((s) => overlap(poly, s))) return;
       const dark = it.e + it.h > 90 && state.open.some((o) => o.kind === "window" && it.e + it.h > o.sill + 10 && nearWall(state.room, poly, o));
-      out.push({ x, z, r, q, qz, home, pen: (dark ? 1 : 0) + (home ? -1 : 0) });
+      out.push({ x, z, r, q, qz, home, pen: extra + (dark ? 1.5 : 0) + (home ? -1 : 0), extra });
     };
     if (it.r % 90 === 0) put(it.x, it.z, it.r, true);
     for (const r of [0, 90, 180, 270]) {
@@ -691,7 +695,8 @@ export function arrange(state, limit = 1200) {
         // 등이나 옆이 벽에 붙는 자리만 봐요
         const back = { 0: z - hz, 180: D - hz - z, 270: x - hx, 90: W - hx - x }[r];
         const side = r % 180 ? Math.min(z - hz, D - hz - z) : Math.min(x - hx, W - hx - x);
-        if (back < 0.1 || (it.type === "bed" && side < 0.1)) put(x, z, r, false);
+        // 침대 머리는 되도록 벽에 붙이고, 자리가 모자랄 때만 옆면을 붙여요
+        if (back < 0.1 || (it.type === "bed" && side < 0.1)) put(x, z, r, false, back < 0.1 ? 0 : 3);
       }
     }
     return out;
@@ -704,7 +709,7 @@ export function arrange(state, limit = 1200) {
     if ([...spots.values()].some((s) => !s.length)) return null;
     let seed = 7, best = null, found = 0;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let round = 0; round < 20000 && now() < until && found < 12; round++) {
+    for (let round = 0; round < 20000 && now() < until && found < 24; round++) {
       const order = loose.map((i) => ({ i, k: i.w * i.d * (round ? 0.5 + rnd() : 1) })).sort((a, b) => b.k - a.k).map((o) => o.i);
       const placed = [];
       for (const it of order) {
@@ -714,9 +719,11 @@ export function arrange(state, limit = 1200) {
         if (!ok.length) break;
         // 다른 가구나 벽 모서리에 붙는 자리를 조금 더 자주 골라요
         const score = (s) => s.pen + rnd() * 2 - (s.q[0] < 1 || s.q[1] > W - 1 ? 0.5 : 0) - (s.q[2] < 1 || s.q[3] > D - 1 ? 0.5 : 0);
+        const bed = it.type === "night" && placed.find((p) => p.it.type === "bed")?.s;
+        const far = (s) => (bed ? Math.hypot(s.x - bed.x, s.z - bed.z) / 40 : 0); // 협탁은 침대 곁에
         let pickd = ok[0], low = Infinity;
         for (const s of ok) {
-          const v = score(s);
+          const v = score(s) + far(s);
           if (v < low) { low = v; pickd = s; }
         }
         placed.push({ it, s: pickd });
@@ -734,7 +741,7 @@ export function arrange(state, limit = 1200) {
       list = check(trial);
       if (list.some((i) => i.level === "bad" && !NOTFIT.test(i.text))) continue;
       found++;
-      const cost = list.length * 3 + placed.filter((p) => !p.s.home).length;
+      const cost = list.length * 3 + placed.reduce((a, p) => a + (p.s.home ? 0 : 1) + p.s.extra, 0);
       if (!best || cost < best.cost) best = { cost, places: trial.items.map(({ id, x, z, r }) => ({ id, x, z, r })) };
     }
     return best;
