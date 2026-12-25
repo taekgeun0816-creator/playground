@@ -17,6 +17,17 @@ const WORKS = [
     link: "saju/",
   },
   {
+    id: "room",
+    title: "우리집 가구 넣어보기",
+    desc: "방을 재서 넣으면 3D 방이 생겨요. 가구를 놓아 보고 들어가는지 확인해요.",
+    category: "도구",
+    tags: ["3D", "이사", "가구"],
+    icon: "🛋",
+    thumb: "room/thumb.svg",
+    color: "amber",
+    link: "room/",
+  },
+  {
     id: "tarot",
     title: "오늘의 타로",
     desc: "카드 한 장으로 보는 오늘의 기운.",

@@ -89,6 +89,13 @@
 
   <dialog class="wiz" id="wiz" aria-labelledby="wizTitle"></dialog>
 
+  <script>
+    // 3D 파일을 끝내 못 받으면 알려 줘요
+    setTimeout(() => {
+      const m = document.getElementById("stageMsg");
+      if (!m.hidden && m.textContent.includes("불러오고")) m.textContent = "3D 방을 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.";
+    }, 15000);
+  </script>
   <script src="../stats.js?v=2"></script>
   <script type="module" src="app.js?v=1"></script>
 </body>

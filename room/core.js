@@ -439,28 +439,62 @@ export function dragTo(state, it, x, z) {
   clampItem(state, it);
 }
 
-// 새 가구를 둘 빈자리 찾기
+// 새 가구를 둘 빈자리 찾기. 벽에 등을 붙인 자리부터, 앞을 쓸 수 있고 남의 앞도 안 막는 곳을 골라요.
 export function findSpot(state, it) {
-  const [hx, hz] = half(it);
   const { w, d } = state.room;
-  const poly = () => itemPoly(it);
-  const free = () =>
-    obstacles(state, it).every((o) => !overlap(poly(), o.poly)) &&
-    state.open.every((o) => {
-      const s = doorSwing(state.room, o);
-      return !s || !overlap(poly(), s);
-    });
+  const swings = state.open.map((o) => doorSwing(state.room, o)).filter(Boolean);
+  const list = obstacles(state, it);
+  const zones = state.items.filter((o) => !flat(o) && !flat(it) && !tucked(it, o)).map(openZone).filter(Boolean);
+  const inside = (poly) => poly.every(([x, z]) => x > -EPS && z > -EPS && x < w + EPS && z < d + EPS);
+  const free = (strict) => {
+    const poly = itemPoly(it);
+    if (!inside(poly)) return false;
+    if (list.some((o) => overlap(poly, o.poly)) || (!flat(it) && swings.some((s) => overlap(poly, s)))) return false;
+    if (!strict) return true;
+    const mine = openZone(it);
+    if (mine && (!inside(mine) || list.some((o) => overlap(mine, o.poly)))) return false;
+    if (it.h > 60 && !flat(it) && state.open.some((o) => o.kind === "window" && it.e + it.h > o.sill + 40 && nearWall(state.room, poly, o))) return false;
+    return !zones.some((s) => overlap(poly, s));
+  };
+  const r0 = it.r;
+  if (flat(it)) {
+    it.x = w / 2;
+    it.z = d / 2;
+    clampItem(state, it);
+    return true;
+  }
+  for (const strict of [true, false]) {
+    for (const r of [0, 90, 270, 180]) {
+      it.r = r;
+      const [hx, hz] = half(it);
+      const len = r % 180 ? d - 2 * hz : w - 2 * hx;
+      for (let k = 0; k <= len + EPS; k += 5) {
+        it.x = r === 90 ? w - hx : r === 270 ? hx : hx + k;
+        it.z = r === 0 ? hz : r === 180 ? d - hz : hz + k;
+        if (free(strict)) return true;
+      }
+    }
+  }
+  it.r = r0;
+  const [hx, hz] = half(it);
   for (let z = hz; z <= d - hz + EPS; z += 10) {
     for (let x = hx; x <= w - hx + EPS; x += 10) {
       it.x = x;
       it.z = z;
-      if (free()) return true;
+      if (free(false)) return true;
     }
   }
   it.x = w / 2;
   it.z = d / 2;
   clampItem(state, it);
   return false;
+}
+// 문이나 창문이 있는 벽 자리에 바짝 붙었는지
+function nearWall(room, poly, o) {
+  const f = wallFrame(room, o.side);
+  const along = poly.map(([x, z]) => (x - f.o[0]) * f.t[0] + (z - f.o[1]) * f.t[1]);
+  const inward = poly.map(([x, z]) => (x - f.o[0]) * f.n[0] + (z - f.o[1]) * f.n[1]);
+  return Math.min(...inward) < 20 && Math.min(...along) < o.pos + o.w - 1 && Math.max(...along) > o.pos + 1;
 }
 
 // ===== 상품 정보 글에서 크기 읽기 =====

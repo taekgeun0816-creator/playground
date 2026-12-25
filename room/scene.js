@@ -253,6 +253,17 @@ const plaster = () => cached("plaster", () => texture(canvas(512, 512, (g, w) =>
     g.stroke();
   }
 }), [1.4, 1.4], false));
+// 창밖 하늘
+const sky = (name, colors) => mat(`sky${name}`, () => {
+  const t = new THREE.CanvasTexture(canvas(4, 128, (g, w, h) => {
+    const r = g.createLinearGradient(0, 0, 0, h);
+    colors.forEach((c, i) => r.addColorStop(i / (colors.length - 1), c));
+    g.fillStyle = r;
+    g.fillRect(0, 0, w, h);
+  }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+});
 const softShadow = () => cached("soft", () => {
   const t = new THREE.CanvasTexture(canvas(128, 128, (g) => {
     // 겹겹이 그려 가장자리를 흐리게 해요 (사파리는 canvas blur가 안 돼요)
@@ -657,6 +668,7 @@ export function createStage(box, handlers) {
 
   const roomG = new THREE.Group(), itemsG = new THREE.Group(), marksG = new THREE.Group();
   scene.add(roomG, itemsG, marksG);
+  const dark = matchMedia("(prefers-color-scheme: dark)");
   let state = null, walls = [], floor = null, ceiling = null, roomKey = "", floorMat = null, floorKey = "";
   const nodes = new Map();
   let selected = null, bad = new Set();
@@ -667,7 +679,7 @@ export function createStage(box, handlers) {
   // --- 방 ---
   function buildRoom() {
     const { room, open, cols, mood } = state;
-    const key = JSON.stringify([room, open, cols, mood]);
+    const key = JSON.stringify([room, open, cols, mood, dark.matches]);
     if (key === roomKey) return;
     roomKey = key;
     dispose(roomG);
@@ -815,8 +827,12 @@ export function createStage(box, handlers) {
             const x = x0 + ((x1 - x0) * k) / n;
             put(x - 1.6, x + 1.6, y0, y1, -8, -4, trim);
           }
-          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, mat("glass", () =>
-            std({ color: "#dfeaf0", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.38, emissive: "#fff6e4", emissiveIntensity: 0.35 })));
+          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, dark.matches ? sky("night", ["#1c2740", "#3a4058", "#8a6a5c"]) : sky("day", ["#c3d9e8", "#e6eef0", "#fbf3e6"]));
+          if (glass) {
+            // 하늘 그림이 창 하나에 한 번만 펼쳐지게
+            const q = glass.geometry.attributes, a = y0 * M, b = (y1 - y0) * M;
+            for (let k = 0; k < q.position.count; k++) q.uv.setXY(k, 0.5, (q.position.getY(k) - a) / b);
+          }
           if (glass) glass.receiveShadow = false;
         }
       }
@@ -891,7 +907,7 @@ export function createStage(box, handlers) {
     const lamps = state.items.filter((i) => i.type === "lamp");
     bulbs.forEach((b, i) => {
       const l = lamps[i];
-      b.intensity = l ? 1.6 : 0;
+      b.intensity = l ? 0.55 : 0;
       if (l) b.position.set(X(l.x), (l.e + l.h * 0.86) * M, Z(l.z));
     });
   }
@@ -1070,10 +1086,22 @@ export function createStage(box, handlers) {
     return ray.ray.intersectPlane(plane, new THREE.Vector3());
   };
   let grab = null, press = null;
-  const pointers = new Set();
+  // 가구 위에서 두 손가락을 벌려도 확대되게, 그때는 여기서 직접 확대해요
+  const pointers = new Map();
+  let pinch = 0;
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
 
   el.addEventListener("pointerdown", (e) => {
-    pointers.add(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (grab && pointers.size === 2) {
+      if (grab.moving) handlers.onDrop(grab.id);
+      grab.moving = false;
+      grab.off = true;
+      pinch = spread();
+    }
     if (pointers.size > 1 || !state || e.button > 0) {
       press = null;
       return;
@@ -1097,6 +1125,15 @@ export function createStage(box, handlers) {
   }, true);
 
   el.addEventListener("pointermove", (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size === 2) {
+      const now = spread();
+      if (now > 10) {
+        api.zoom(now / pinch);
+        pinch = now;
+      }
+      return;
+    }
     if (!press) return;
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
     if (Math.hypot(dx, dy) > 6) press.moved = true;
@@ -1108,7 +1145,7 @@ export function createStage(box, handlers) {
       invalidate();
       return;
     }
-    if (!grab || e.pointerId !== grab.pid || !press.moved) return;
+    if (!grab || grab.off || e.pointerId !== grab.pid || !press.moved) return;
     if (!grab.moving) {
       grab.moving = true;
       handlers.onSelect(grab.id);
@@ -1121,6 +1158,7 @@ export function createStage(box, handlers) {
 
   const release = (e, cancelled) => {
     pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = 0;
     if (grab && e.pointerId === grab.pid) {
       if (grab.moving) handlers.onDrop(grab.id);
       grab = null;
@@ -1160,13 +1198,16 @@ export function createStage(box, handlers) {
     requestAnimationFrame(step);
   }
 
-  const dark = matchMedia("(prefers-color-scheme: dark)");
   const paintBg = () => {
     if (!state) return;
     scene.background = new THREE.Color(MOODS[state.mood].bg[dark.matches ? 1 : 0]);
     invalidate();
   };
-  dark.addEventListener("change", paintBg);
+  dark.addEventListener("change", () => {
+    if (!state) return;
+    buildRoom();
+    paintBg();
+  });
 
   new ResizeObserver(() => {
     const r = box.getBoundingClientRect();
@@ -1182,7 +1223,7 @@ export function createStage(box, handlers) {
   });
 
   let fitKey = "";
-  return {
+  const api = {
     el,
     get view() { return view; },
     setView,
@@ -1216,4 +1257,5 @@ export function createStage(box, handlers) {
       invalidate();
     },
   };
+  return api;
 }

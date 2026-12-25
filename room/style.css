@@ -53,7 +53,7 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .stage-top { top: 10px; }
 .stage-bottom { bottom: 10px; }
 .stage-top > *, .stage-bottom > * { pointer-events: auto; }
-.seg, .tools, .pill { background: var(--glass); border-radius: 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.seg, .tools, .pill { background: var(--glass); border-radius: 12px; }
 .seg { display: flex; padding: 3px; }
 .seg button { border: 0; background: none; min-height: 38px; min-width: 44px; padding: 0 12px; border-radius: 9px; font-size: 14px; color: var(--muted); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
@@ -207,6 +207,8 @@ details[open] summary::after { transform: rotate(-135deg); }
 @media (max-height: 480px) and (orientation: landscape) {
   .app { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .stage { height: 100svh; min-height: 0; }
+  .stage-wrap { margin-right: 0; }
+  .panel { margin-left: 0; }
 }
 
 /* ===== 좋아요 (다른 작업과 같은 모양) ===== */

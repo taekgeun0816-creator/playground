@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 135" role="img" aria-label="침대와 책상이 놓인 3D 방">
+  <!-- 가구 넣어보기 카드 썸네일: 위에서 비스듬히 본 방 -->
+  <g stroke-linejoin="round">
+    <path d="M120 14 L52 44 V88 L120 58Z" fill="#e6d9c6"/>
+    <path d="M120 14 L188 44 V88 L120 58Z" fill="#a67c58"/>
+    <path d="M137 21.5V65.5M154 29V73M171 36.5V80.5" stroke="#7a4806" stroke-opacity=".35" stroke-width="1.2"/>
+    <path d="M120 58 L188 88 L120 118 L52 88Z" fill="#cfa87e"/>
+    <path d="M66 48.5 L96 35.3 V53.3 L66 66.5Z" fill="#cfe2ec" stroke="#fff" stroke-width="2.5"/>
+    <path d="M81 42 V60" stroke="#fff" stroke-width="2"/>
+    <!-- 침대 -->
+    <path d="M106 50 L138 64 V76 L106 62Z" fill="#9a8978"/>
+    <path d="M106 62 L138 76 L104 91 L72 77Z" fill="#fffaf2"/>
+    <path d="M72 77 L104 91 V98 L72 84Z" fill="#7a4806"/>
+    <path d="M104 91 L138 76 V83 L104 98Z" fill="#8f5a1d"/>
+    <path d="M90 69 L122 83 L112 87.5 L80 73.5Z" fill="#9a8978"/>
+    <!-- 책상 -->
+    <path d="M147 86 V98 M163 93 V105 M179 86 V98" stroke="#4a3018" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M163 78 L180 85.5 L163 93 L146 85.5Z" fill="#8f5a1d"/>
+    <path d="M164 66 L176 71.3 V81 L164 75.7Z" fill="#2f2f30"/>
+  </g>
+  <!-- 거리 재기 -->
+  <g stroke="#ff6a3d" stroke-width="2.2" stroke-linecap="round">
+    <path d="M110 103 L138 90.7"/>
+    <path d="M108 100 L112 106 M136 87.7 L140 93.7"/>
+  </g>
+</svg>

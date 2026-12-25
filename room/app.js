@@ -186,7 +186,7 @@ function openingFields(o) {
       !door && num("바닥에서", () => o.sill, (v) => { o.sill = v; }, [0, () => state.room.h - o.h])),
     door && h("div", { cls: "row two" },
       pickOne("여는 방법", SWING, o.swing, (v) => change(() => { o.swing = v; }, { rerender: true })),
-      o.swing !== "slide" && pickOne("경첩 쪽", HINGE, o.hinge, (v) => change(() => { o.hinge = v; }))),
+      o.swing !== "slide" && pickOne("경첩 (안에서 볼 때)", HINGE, o.hinge, (v) => change(() => { o.hinge = v; }))),
     btn(door ? "이 문 빼기" : "이 창문 빼기", () => change(() => { state.open = state.open.filter((x) => x !== o); }, { rerender: true }), "danger"));
 }
 
@@ -315,7 +315,7 @@ function itemTab() {
   return [
     group("어떤 가구를 놓을까요?",
       h("div", { cls: "kinds" }, Object.entries(C.TYPES).map(([type, t]) =>
-        h("button", { type: "button", onclick: () => addItem(C.makeItem(type), "흔한 크기로 넣었어요. 실제 크기로 바꿔 주세요.") }, icon(ICONS[type]), t.name)))),
+        h("button", { type: "button", onclick: () => addItem(C.makeItem(type), "실제 크기로 바꾸고, 끌어서 옮겨 봐요.") }, icon(ICONS[type]), t.name)))),
     group("상품 정보로 넣기",
       h("p", { cls: "hint" }, "쇼핑몰의 크기 글을 붙여 넣으면 숫자를 읽어요. 숫자만 있으면 가로, 깊이, 높이 순서로 봐요."),
       area, msg,
@@ -539,9 +539,10 @@ function wallPick(w, d, value, set) {
   return box;
 }
 
+let measured = null; // 재다가 닫아도 적은 값은 남겨 둬요
 function openWizard() {
   const dlg = $("wiz");
-  const v = { w: "", d: "", h: "", door: true, ds: "s", dp: "", dw: "", dh: "", dhinge: "l", dswing: "in", win: true, ws: "n", wp: "", ww: "", wh: "", wsill: "" };
+  const v = measured ||= { w: "", d: "", h: "", door: true, ds: "s", dp: "", dw: "", dh: "", dhinge: "l", dswing: "in", win: true, ws: "n", wp: "", ww: "", wh: "", wsill: "" };
   let at = 0;
   const F = (label, k) => ({ label, k });
   const len = (side) => (side === "n" || side === "s" ? parseNum(v.w) : parseNum(v.d));
@@ -559,22 +560,32 @@ function openWizard() {
     { pic: "d", title: "방의 세로를 재요", tip: "가로와 직각인 쪽이에요. 걸레받이가 두꺼우면 걸레받이끼리 재요.", fields: [F("세로", "d")], ok: () => range("d", ...C.LIMITS.room, "세로") },
     { pic: "h", title: "천장 높이를 재요", tip: "바닥에서 천장까지예요. 몰딩이 있으면 몰딩 아래까지 재요.", fields: [F("높이", "h")], ok: () => range("h", ...C.LIMITS.height, "높이") },
     {
-      pic: "door", title: "문을 재요", tip: "방 안에서 문이 있는 벽을 바라보고, 왼쪽 모서리부터 재요.", toggle: ["door", "이 방에 문이 있어요"], side: "ds",
-      fields: [F("① 모서리에서", "dp"), F("② 폭", "dw"), F("높이", "dh")], more: true,
-      ok: () => !v.door ? "" : range("dp", 0, len(v.ds), "모서리에서 문까지") || range("dw", 20, len(v.ds), "문 폭") || range("dh", 20, parseNum(v.h), "문 높이") || fits(v.ds, "dp", "dw", "문"),
+      title: "문은 어디에 있나요?", toggle: ["door", "이 방에 문이 있어요"], side: "ds", fields: [], more: true, ok: () => "",
     },
     {
-      pic: "win", title: "창문을 재요", tip: "창문이 있는 벽을 바라보고, 왼쪽 모서리부터 재요. ③은 바닥에서 창문 아래까지예요.", toggle: ["win", "이 방에 창문이 있어요"], side: "ws",
-      fields: [F("① 모서리에서", "wp"), F("② 폭", "ww"), F("③ 바닥에서", "wsill"), F("창문 높이", "wh")],
-      ok: () => !v.win ? "" : range("wp", 0, len(v.ws), "모서리에서 창문까지") || range("ww", 20, len(v.ws), "창문 폭") || range("wsill", 0, parseNum(v.h) - 20, "바닥에서 창문까지") || range("wh", 20, parseNum(v.h) - parseNum(v.wsill), "창문 높이") || fits(v.ws, "wp", "ww", "창문"),
+      pic: "door", title: "문을 재요", tip: "방 안에서 문이 있는 벽을 바라보고, 왼쪽 모서리부터 재요.", skip: () => !v.door,
+      fields: [F("① 모서리에서", "dp"), F("② 문 폭", "dw"), F("문 높이", "dh")],
+      ok: () => range("dp", 0, len(v.ds), "모서리에서 문까지") || range("dw", 20, len(v.ds), "문 폭") || range("dh", 20, parseNum(v.h), "문 높이") || fits(v.ds, "dp", "dw", "문"),
+    },
+    { title: "창문은 어디에 있나요?", toggle: ["win", "이 방에 창문이 있어요"], side: "ws", fields: [], ok: () => "" },
+    {
+      pic: "win", title: "창문을 재요", tip: "창문이 있는 벽을 바라보고, 왼쪽 모서리부터 재요. ③은 바닥에서 창문 아래까지예요.", skip: () => !v.win,
+      fields: [F("① 모서리에서", "wp"), F("② 창문 폭", "ww"), F("③ 바닥에서", "wsill"), F("창문 높이", "wh")],
+      ok: () => range("wp", 0, len(v.ws), "모서리에서 창문까지") || range("ww", 20, len(v.ws), "창문 폭") || range("wsill", 0, parseNum(v.h) - 20, "바닥에서 창문까지") || range("wh", 20, parseNum(v.h) - parseNum(v.wsill), "창문 높이") || fits(v.ws, "wp", "ww", "창문"),
     },
   ];
+  const go = (d) => {
+    let n = at + d;
+    while (STEPS[n]?.skip?.()) n += d;
+    return n;
+  };
   const finish = () => {
     const n = (k) => parseNum(v[k]);
     const next = { v: 1, sample: false, mood: state.mood, room: { w: n("w"), d: n("d"), h: n("h") }, open: [], cols: [], items: [] };
     if (v.door) next.open.push({ id: C.newId(), kind: "door", side: v.ds, pos: n("dp"), w: n("dw"), h: n("dh"), sill: 0, hinge: v.dhinge, swing: v.dswing });
     if (v.win) next.open.push({ id: C.newId(), kind: "window", side: v.ws, pos: n("wp"), w: n("ww"), h: n("wh"), sill: n("wsill"), hinge: "l", swing: "in" });
     dlg.close();
+    measured = null;
     selected = null;
     tab = "item";
     const had = state.items.length;
@@ -596,21 +607,21 @@ function openWizard() {
       err.textContent = bad;
       err.hidden = !bad;
       if (bad) return;
-      if (at === STEPS.length - 1) return finish();
-      at++;
+      if (go(1) >= STEPS.length) return finish();
+      at = go(1);
       draw();
     } },
     h("div", { cls: "prog", role: "img", "aria-label": `${STEPS.length}단계 중 ${at + 1}단계` }, STEPS.map((_, i) => h("i", { cls: i <= at ? "on" : "" })), h("button", { type: "button", "aria-label": "닫기", onclick: () => dlg.close() }, "×")),
     h("h2", { id: "wizTitle" }, st.title),
-    on && diagram(st.pic),
-    on && h("p", { cls: "hint" }, st.tip),
+    st.pic && diagram(st.pic),
+    st.tip && h("p", { cls: "hint" }, st.tip),
     st.toggle && h("label", { cls: "sure" }, h("input", { type: "checkbox", checked: on, onchange: (e) => { v[st.toggle[0]] = e.target.checked; draw(); } }), st.toggle[1]),
     on && st.side && h("div", { cls: "field" }, `어느 벽에 있나요? 위아래 벽이 가로(${C.fmt(parseNum(v.w))}cm)예요.`, wallPick(parseNum(v.w), parseNum(v.d), v[st.side], (x) => { v[st.side] = x; })),
-    on && h("div", { cls: "row" }, inputs),
-    on && st.more && h("div", { cls: "row two" }, sel("여는 방법", SWING, "dswing"), sel("경첩 쪽", HINGE, "dhinge")),
-    h("div", { cls: "foot" }, err, h("div", { cls: "btns" }, at > 0 && btn("이전", () => { at--; draw(); }), h("button", { type: "submit", cls: "btn main" }, at === STEPS.length - 1 ? "방 만들기" : "다음")))));
+    inputs.length > 0 && h("div", { cls: inputs.length > 3 ? "row two" : "row" }, inputs),
+    on && st.more && h("div", { cls: "row two" }, sel("여는 방법", { in: "방 안으로", out: "방 밖으로", slide: "옆으로 밀기" }, "dswing"), sel("경첩 (안에서 볼 때)", HINGE, "dhinge")),
+    h("div", { cls: "foot" }, err, h("div", { cls: "btns" }, at > 0 && btn("이전", () => { at = go(-1); draw(); }), h("button", { type: "submit", cls: "btn main" }, go(1) >= STEPS.length ? "방 만들기" : "다음")))));
     dlg.scrollTop = 0;
-    if (on && at < 3) dlg.querySelector("input")?.focus();
+    if (st.fields.length) dlg.querySelector("input")?.focus({ preventScroll: true });
   };
   draw();
   dlg.showModal();

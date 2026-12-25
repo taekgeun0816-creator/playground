@@ -10,6 +10,7 @@
 | `stats.js` | 방문자 수와 좋아요 (모든 페이지가 같이 써요) |
 | `firebase-rules.json` | 방문자 수·좋아요용 Firebase 보안 규칙 |
 | `saju/` | 나와 사주가 닮은 위인 찾기 |
+| `room/` | 우리집 가구 넣어보기 (`core.js` 치수 계산, `scene.js` 3D 그림, `app.js` 화면과 입력) |
 
 새 작업을 올릴 때는 폴더를 하나 만들고, `script.js`의 `WORKS` 목록에 항목을 추가하면 돼요.
 
