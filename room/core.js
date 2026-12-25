@@ -331,15 +331,29 @@ export function josa(word, a, b) {
 }
 
 // quick: 끄는 동안에는 시간이 걸리는 길 계산을 건너뛰어요
-export function check(state, quick = false) {
+// focus: 이 가구와 얽힌 문제만 찾아요 (자리를 여러 곳 대 볼 때 빠르게)
+export function check(state, quick = false, focus = null) {
   const { room, items, cols, open } = state;
   const out = [];
   const add = (level, text, ids = [], door = null) => out.push({ level, text, ids, door });
 
+  const moved = focus && items.find((i) => i.id === focus);
+  const frontCheck = (it) => {
+    if (!(it.open > 0)) return false;
+    const { front } = gaps(state, it);
+    if (front.gap >= it.open - EPS) return false;
+    add("bad", `${it.name} 앞에 ${fmt(it.open)}cm가 필요한데 ${fmt(front.gap)}cm만 남아요.`, front.item ? [it.id, front.item.id] : [it.id]);
+    return true;
+  };
   items.forEach((it, i) => {
     const poly = itemPoly(it);
     const top = it.e + it.h;
     const n = it.name;
+    if (moved && it !== moved) {
+      const zone = openZone(it);
+      if (zone && !flat(moved) && overlap(zone, itemPoly(moved))) frontCheck(it);
+      return;
+    }
 
     const outBy = Math.max(...poly.map(([x, z]) => Math.max(-x, -z, x - room.w, z - room.d)));
     if (outBy > EPS) add("bad", `${josa(n, "이", "가")} 벽을 ${fmt(Math.max(0.1, outBy))}cm 넘어가요.`, [it.id]);
@@ -352,7 +366,7 @@ export function check(state, quick = false) {
     }
     if (flat(it)) return;
 
-    for (const o of items.slice(i + 1)) {
+    for (const o of moved ? items.filter((x) => x !== it) : items.slice(i + 1)) {
       if (flat(o)) continue;
       if (tucked(it, o)) {
         if (tuckHit(it, o)) {
@@ -371,11 +385,8 @@ export function check(state, quick = false) {
       if (v) add("bad", `${josa(n, "이", "가")} 기둥과 ${fmt(Math.max(0.1, v))}cm 겹쳐요.`, [it.id]);
     }
 
+    const blocked = frontCheck(it);
     const g = gaps(state, it);
-    const blocked = it.open > 0 && g.front.gap < it.open - EPS;
-    if (blocked) {
-      add("bad", `${n} 앞에 ${fmt(it.open)}cm가 필요한데 ${fmt(g.front.gap)}cm만 남아요.`, g.front.item ? [it.id, g.front.item.id] : [it.id]);
-    }
     // 양쪽에 딱 끼는 자리는 재는 오차에 약해요
     for (const [a, b] of [["left", "right"], ["back", "front"]]) {
       if (g[a].gap + g[b].gap >= TIGHT - EPS) continue;
@@ -406,6 +417,7 @@ export function check(state, quick = false) {
     }
   });
 
+  if (moved) return out;
   for (const c of cols) {
     for (const o of open) {
       const swing = doorSwing(room, o);
@@ -503,7 +515,7 @@ export function findSpot(state, it) {
       && !state.cols.some((c) => sameLevel(it.e, top, 0, c.h) && overlap(poly, colPoly(c)))
       && !swings.some((q) => overlap(poly, q));
   };
-  const cost = (quick) => check(trial, quick).reduce((a, i) => a + (i.level === "bad" ? 10 : 2), 0);
+  const cost = (quick) => check(trial, quick, quick ? it.id : null).reduce((a, i) => a + (i.level === "bad" ? 10 : 2), 0);
 
   // 의자는 비어 있는 책상 앞에, 책상을 보게 놓아요
   if (isChair(it)) {
@@ -564,54 +576,69 @@ export function findSpot(state, it) {
   }
   for (const q of top) {
     Object.assign(it, { x: q.x, z: q.z, r: q.r });
-    q.c += cost(false) - cost(true);
+    q.c += check(trial).filter((i) => i.text.startsWith("문에서")).reduce((a, i) => a + (i.level === "bad" ? 10 : 2), 0);
   }
   top.sort((a, b) => a.c - b.c);
   Object.assign(it, { x: top[0].x, z: top[0].z, r: top[0].r });
-  return cost(true) < 10;
+  return !check(trial, true).some((i) => i.level === "bad" && i.ids.includes(it.id));
 }
 
-// 안 맞는 곳을 푸는 가장 짧은 옮기기 (방 기준 방향과 cm). 없으면 null
+// 안 맞는 곳을 푸는 방법: 곧게 옮기기 → 제자리에서 돌리기 → 빈자리로 옮기기 순서로 찾아요.
+// 돌려주는 값: { id, name, x, z, r, 그리고 cm·way(옮기기) | turn(돌리기) | spot(빈자리) }, 못 찾으면 null, 방보다 크면 { big }
 export function suggest(state, issue) {
   if (issue.level !== "bad" || !issue.ids.length) return null;
-  const badOf = (st) => check(st, true).filter((i) => i.level === "bad").length;
-  const before = badOf(state);
-  let best = null;
-  for (const id of issue.ids.slice(0, 2)) {
-    const it = state.items.find((i) => i.id === id);
-    if (!it) continue;
-    const [hx, hz] = half(it), { w, d } = state.room;
-    const room = { 왼쪽: [-1, 0, it.x - hx], 오른쪽: [1, 0, w - it.x - hx], 위쪽: [0, -1, it.z - hz], 아래쪽: [0, 1, d - it.z - hz] };
-    for (const [way, [dx, dz, max]] of Object.entries(room)) {
-      const ok = (n) => {
-        const moved = { ...it, x: it.x + dx * n, z: it.z + dz * n };
-        const st = { ...state, items: state.items.map((i) => (i.id === id ? moved : i)) };
-        const list = check(st, true).filter((i) => i.level === "bad");
-        return list.length < before && !list.some((i) => i.ids.includes(id));
-      };
-      const limit = Math.min(max, best ? best.cm - 1 : 300);
-      for (let n = 5; n < limit + 5; n += 5) {
-        const far = Math.min(n, Math.floor(limit));
-        if (far <= 0) break;
-        if (!ok(far)) continue;
-        let cm = far;
-        while (cm > 1 && far - cm < 5 && ok(cm - 1)) cm--;
-        best = { id, name: it.name, way, cm, dx, dz };
-        break;
+  const WORDS = ["등받이", "넘어가요", "천장", "겹쳐요", "필요한데", "열리다가", "막아요"];
+  const kind = (i) => {
+    const k = WORDS.find((x) => i.text.includes(x)) || "";
+    return k + (k === "등받이" || k === "겹쳐요" ? [...i.ids].sort().join() : i.ids[0]);
+  };
+  const badOf = (st, focus) => check(st, true, focus).filter((i) => i.level === "bad");
+  const before = badOf(state).length;
+  const rest = new Map(); // 그 가구를 뺀 나머지의 문제는 한 번만 계산해요
+  const { w, d } = state.room;
+  const items = issue.ids.slice(0, 2).map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
+  const big = items.find((it) => !(it.w <= w && it.d <= d) && !(it.d <= w && it.w <= d));
+  if (big) return { big: true, name: big.name };
+  // 이 문제가 없어지고, 전체 문제도 줄어야 해요. strict면 옮긴 가구에 남는 문제도 없어야 해요.
+  const solves = (moved, strict) => {
+    const others = state.items.filter((i) => i.id !== moved.id);
+    if (!rest.has(moved.id)) rest.set(moved.id, badOf({ ...state, items: others }));
+    const base = rest.get(moved.id), had = new Set(base.map(kind));
+    const list = [...base, ...badOf({ ...state, items: [...others, moved] }, moved.id).filter((i) => !had.has(kind(i)))];
+    return list.length < before && !list.some((i) => kind(i) === kind(issue) || (strict && i.ids.includes(moved.id)));
+  };
+  for (const strict of [true, false]) {
+    let best = null;
+    for (const it of items) {
+      const [hx, hz] = half(it);
+      const ways = { 왼쪽: [-1, 0, it.x - hx], 오른쪽: [1, 0, w - it.x - hx], 위쪽: [0, -1, it.z - hz], 아래쪽: [0, 1, d - it.z - hz] };
+      for (const [way, [dx, dz, max]] of Object.entries(ways)) {
+        const at = (n) => ({ ...it, x: it.x + dx * n, z: it.z + dz * n });
+        const limit = Math.floor(Math.min(max, best ? best.cm - 1 : 300));
+        for (let n = 5; n < limit + 5; n += 5) {
+          let cm = Math.min(n, limit);
+          if (cm <= 0) break;
+          if (!solves(at(cm), strict)) continue;
+          for (let k = 0; k < 4 && cm > 1 && solves(at(cm - 1), strict); k++) cm--;
+          const m = at(cm);
+          best = { id: it.id, name: it.name, way, cm, x: m.x, z: m.z, r: it.r };
+          break;
+        }
+      }
+    }
+    if (best) return best;
+    for (const it of items) {
+      for (const turn of [90, 270, 180]) {
+        const t = { ...it, r: (it.r + turn) % 360 };
+        clampItem(state, t);
+        if (solves(t, strict)) return { id: it.id, name: it.name, turn, x: t.x, z: t.z, r: t.r };
       }
     }
   }
-  if (best) return best;
-  // 옮겨서 안 풀리면 제자리에서 돌려 봐요
-  for (const id of issue.ids.slice(0, 2)) {
-    const it = state.items.find((i) => i.id === id);
-    if (!it) continue;
-    for (const turn of [90, 270, 180]) {
-      const turned = { ...it, r: (it.r + turn) % 360 };
-      clampItem(state, turned);
-      const list = check({ ...state, items: state.items.map((i) => (i.id === id ? turned : i)) }, true).filter((i) => i.level === "bad");
-      if (list.length < before && !list.some((i) => i.ids.includes(id))) return { id, name: it.name, turn };
-    }
+  for (const it of items) {
+    const t = { ...it };
+    findSpot(state, t);
+    if (solves(t, false)) return { id: it.id, name: it.name, spot: true, x: t.x, z: t.z, r: t.r };
   }
   return null;
 }

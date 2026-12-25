@@ -673,8 +673,26 @@ export function createStage(box, handlers) {
   plan.touches.ONE = THREE.TOUCH.PAN;
   plan.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   plan.enabled = false;
-  orbit.addEventListener("change", () => invalidate());
-  plan.addEventListener("change", () => invalidate());
+  // 화면을 밀어도 방이 밖으로 사라지지 않게 붙잡아 둬요
+  const keep = (ctl, cam, mx, mz, cz = 0) => {
+    const x = Math.min(mx, Math.max(-mx, ctl.target.x)), z = Math.min(cz + mz, Math.max(cz - mz, ctl.target.z));
+    cam.position.x += x - ctl.target.x;
+    cam.position.z += z - ctl.target.z;
+    ctl.target.x = x;
+    ctl.target.z = z;
+  };
+  let planZ = 0;
+  orbit.addEventListener("change", () => {
+    if (state) keep(orbit, persp, (state.room.w / 2) * M, (state.room.d / 2) * M);
+    invalidate();
+  });
+  plan.addEventListener("change", () => {
+    if (state) {
+      const k = Math.max(0, 1 - 1 / ortho.zoom);
+      keep(plan, ortho, (state.room.w / 2 + 40) * M * k, (state.room.d / 2 + 40) * M * k, planZ);
+    }
+    invalidate();
+  });
 
   const roomG = new THREE.Group(), itemsG = new THREE.Group(), marksG = new THREE.Group();
   scene.add(roomG, itemsG, marksG);
@@ -812,10 +830,29 @@ export function createStage(box, handlers) {
       if (md.glow) {
         // 천장 가장자리에서 번지는 간접 조명
         const low = Math.max(0, H - 95);
+        const pos = [], col = [], idx = [];
+        const glowAt = (x0, x1, a, b) => {
+          a = Math.max(a, low);
+          if (x1 - x0 < 0.1 || b - a < 0.1) return;
+          const n = pos.length / 3;
+          for (const [x, y] of [[x0, b], [x1, b], [x1, a], [x0, a]]) {
+            pos.push(x * M, y * M, 0.004);
+            col.push(1, 0.8, 0.52, (y - low) / (H - low));
+          }
+          idx.push(n, n + 2, n + 1, n, n + 3, n + 2);
+        };
+        // 창문과 문 위에는 빛이 덮이지 않게 피해서 그려요
+        let gx = 0;
+        for (const c of [...cuts, { x0: L, x1: L, y0: 0, y1: 0 }]) {
+          glowAt(gx, c.x0, low, H);
+          glowAt(c.x0, c.x1, c.y1, H);
+          if (c.y0 > low) glowAt(c.x0, c.x1, low, c.y0);
+          gx = c.x1;
+        }
         const gg = new THREE.BufferGeometry();
-        gg.setAttribute("position", new THREE.Float32BufferAttribute([[0, H], [L, H], [L, low], [0, low]].flatMap(([x, y]) => [x * M, y * M, 0.004]), 3));
-        gg.setAttribute("color", new THREE.Float32BufferAttribute([1, 0.8, 0.52, 1, 1, 0.8, 0.52, 1, 1, 0.8, 0.52, 0, 1, 0.8, 0.52, 0], 4));
-        gg.setIndex([0, 2, 1, 0, 3, 2]);
+        gg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        gg.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+        gg.setIndex(idx);
         const gm = new THREE.Mesh(gg, mat(`glow${md.glow}`, () => new THREE.MeshBasicMaterial({
           vertexColors: true, transparent: true, opacity: md.glow * 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         })));
@@ -837,7 +874,7 @@ export function createStage(box, handlers) {
             const x = x0 + ((x1 - x0) * k) / n;
             put(x - 1.6, x + 1.6, y0, y1, -8, -4, trim);
           }
-          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, dark.matches ? sky("night", ["#1c2740", "#3a4058", "#8a6a5c"]) : sky("day", ["#c3d9e8", "#e6eef0", "#fbf3e6"]));
+          const glass = put(x0 + fr, x1 - fr, y0 + fr, y1 - fr, -6.4, -5.8, dark.matches ? sky("night", ["#1c2740", "#3a4058", "#8a6a5c"]) : sky("day", ["#8fb9d6", "#c4d9e2", "#ecdcc4"]));
           if (glass) {
             // 하늘 그림이 창 하나에 한 번만 펼쳐지게
             const q = glass.geometry.attributes, a = y0 * M, b = (y1 - y0) * M;
@@ -947,7 +984,7 @@ export function createStage(box, handlers) {
     if (view === "eye") return;
     for (const o of state.open) {
       const s = doorSwing(state.room, o);
-      if (s) flatPoly(s, bad.has(o.id) ? "#d9412b" : "#6b5a48", bad.has(o.id) ? 0.28 : 0.13, 0.016);
+      if (s) flatPoly(s, bad.has(o.id) ? "#d9412b" : dark.matches ? "#f3e2c8" : "#4d3d2e", bad.has(o.id) ? 0.28 : 0.2, 0.016);
     }
     const ring = (it, color, opacity, grow) => {
       const big = { ...it, w: it.w + grow * 2, d: it.d + grow * 2 };
@@ -1013,6 +1050,7 @@ export function createStage(box, handlers) {
       ortho.bottom = (-H / 2) * per;
       ortho.zoom = 1;
       const cz = ((PAD.bottom - PAD.top) / 2) * per;
+      planZ = cz;
       ortho.position.set(0, 50, cz);
       plan.target.set(0, 0, cz);
       ortho.updateProjectionMatrix();
@@ -1244,6 +1282,7 @@ export function createStage(box, handlers) {
       if (view === "top") {
         ortho.zoom = Math.min(8, Math.max(0.5, ortho.zoom * k));
         ortho.updateProjectionMatrix();
+        plan.dispatchEvent({ type: "change" });
       } else if (view === "3d") {
         persp.position.sub(orbit.target).multiplyScalar(1 / k).add(orbit.target);
         orbit.update();

@@ -127,12 +127,14 @@ const parseNum = (v) => {
   const m = String(v).trim().replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".").match(/^(-?\d+(?:\.\d+)?)\s*(mm|cm|m|센티|밀리)?$/i);
   if (!m) return NaN;
   const unit = (m[2] || "cm").toLowerCase();
+  if (!m[2] && Number(m[1]) < 10) return Math.round(Number(m[1]) * 100) / 100; // 3.12처럼 m로 적은 값을 알아보게
   return C.round1(Number(m[1]) * (unit === "mm" || unit === "밀리" ? 0.1 : unit === "m" ? 100 : 1));
 };
 // 범위를 벗어난 값에 대한 안내. mm로 적은 것 같으면 cm 값을 알려 줘요.
 function outOfRange(v, a, b, name = "") {
   const mm = v / 10;
   if (v > b && mm >= a && mm <= b) return `cm로 적어 주세요. ${C.fmt(v)}mm라면 ${C.fmt(mm)}cm예요.`;
+  if (v > 0 && v < a && v * 100 >= a && v * 100 <= b) return `cm로 적어 주세요. ${v}m라면 ${C.fmt(v * 100)}cm예요.`;
   return `${name}${C.fmt(a)}에서 ${C.fmt(b)}cm 사이로 적어 주세요.`;
 }
 let uid = 0;
@@ -153,7 +155,7 @@ function num(label, get, set, [min, max], { rerender = false } = {}) {
       return;
     }
     input.value = C.fmt(v);
-    if (v !== C.round1(get())) change(() => set(v), { rerender });
+    if (C.round1(v) !== C.round1(get())) change(() => set(C.round1(v)), { rerender });
   };
   const input = h("input", {
     id, type: "text", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done", value: C.fmt(get()), "aria-describedby": `${id}e`,
@@ -357,6 +359,9 @@ function itemTab() {
   ];
 }
 
+// 가구마다 어울리는 재질만 보여 줘요
+const SOFT = ["fabric", "leather"];
+const KINDS = { bed: SOFT, sofa: SOFT, office: SOFT, rug: ["fabric"], chair: ["wood", "paint", ...SOFT], box: ["wood", "paint", "stone", ...SOFT] };
 const OPEN_LABEL = { desk: "의자를 뺄 공간", pc: "의자를 뺄 공간", drawer: "서랍을 열 공간", night: "서랍을 열 공간" };
 
 function itemEditor(it) {
@@ -400,19 +405,18 @@ function itemEditor(it) {
     if (dragging) return;
     const list = issues.filter((i) => i.ids.includes(it.id));
     mine.hidden = !list.length;
-    mine.replaceChildren(...list.map((i) => issueRow(i)));
+    mine.replaceChildren(...issueRows(list));
   };
   paintMine();
   live.push(paintMine);
-  const finName = h("span", { cls: "fin" }, FINISHES[it.fin].name);
 
   return [
-    h("div", {},
-      h("button", { type: "button", cls: "back", onclick: () => { select(null); toPanel(); } }, "← 가구 더 넣기"),
-      h("div", { cls: "head" }, h("h2", {}, it.name)), mine),
+    h("div", { cls: "head" },
+      h("h2", {}, it.name),
+      btn("← 가구 더 넣기", () => { select(null); toPanel(); }, "small")),
     group("크기",
       h("div", { cls: "row" }, num("가로", () => it.w, resize("w"), C.LIMITS.item), num("깊이", () => it.d, resize("d"), C.LIMITS.item), num("높이", () => it.h, resize("h"), C.LIMITS.item)),
-      h("label", { cls: "sure" }, sure, "실제 크기와 맞아요"),
+      h("label", { cls: "sure" }, sure, h("span", {}, "실제 크기를 확인했어요", h("small", {}, "체크하면 ‘크기 확인 전’ 표시가 사라져요"))),
       it.type === "pc" && h("p", { cls: "hint" }, "높이는 상판까지예요. 모니터는 그림에만 있어요.")),
     group("자리",
       h("div", { cls: "move" },
@@ -424,14 +428,15 @@ function itemEditor(it) {
       h("div", { cls: "row two" },
         num("왼쪽 벽에서", () => it.x - C.half(it)[0], (v) => { it.x = v + C.half(it)[0]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.w - C.half(it)[0] * 2)]),
         num("위쪽 벽에서", () => it.z - C.half(it)[1], (v) => { it.z = v + C.half(it)[1]; C.clampItem(state, it); }, [0, () => Math.max(0, state.room.d - C.half(it)[1] * 2)])),
-      h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("오른쪽으로 15°", () => turn(15)))),
-    h("section", { cls: "group" }, h("h2", {}, "색과 재질 ", finName), h("div", { cls: "sw" }, Object.entries(FINISHES).map(([id, f]) =>
-      h("button", { type: "button", cls: `sw-${f.kind}`, style: `background-color:${f.color}`, "aria-label": f.name, title: f.name, "aria-pressed": String(it.fin === id),
+      h("div", { cls: "btns" }, btn("왼쪽으로 90°", () => turn(-90)), btn("오른쪽으로 90°", () => turn(90)), btn("오른쪽으로 15°", () => turn(15))),
+      mine),
+    h("section", { cls: "group" }, h("h2", {}, "색과 재질"), h("div", { cls: "sw" }, Object.entries(FINISHES)
+      .filter(([id, f]) => id === it.fin || (KINDS[it.type] || ["wood", "paint", "stone"]).includes(f.kind))
+      .map(([id, f]) => h("button", { type: "button", "aria-pressed": String(it.fin === id),
         onclick: (e) => {
           change(() => { it.fin = id; });
-          finName.textContent = f.name;
           [...e.currentTarget.parentNode.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
-        } })))),
+        } }, h("i", { cls: `sw-${f.kind}`, style: `background-color:${f.color}` }), f.name)))),
     it.type !== "rug" && group("쓸 때 필요한 공간",
       h("div", { cls: "row two" },
         num(OPEN_LABEL[it.type] || "앞에 비울 공간", () => it.open, (v) => { it.open = v; }, C.LIMITS.open),
@@ -445,32 +450,42 @@ function itemEditor(it) {
           const name = it.name;
           selected = null;
           change(() => { state.items = state.items.filter((x) => x.id !== it.id); }, { rerender: true });
+          toPanel();
           toast(`${C.josa(name, "을", "를")} 뺐어요. 되돌리기를 누르면 다시 나와요.`);
         }, "danger"))),
   ];
 }
 
 // 안 맞는 곳 한 줄: 왜 안 맞는지와 어떻게 옮기면 되는지
-function issueRow(i, onOpen) {
-  const fix = C.suggest(state, i);
-  return h("li", {},
-    onOpen && i.ids.length
-      ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: onOpen }, h("span", {}, i.text))
-      : h("div", { cls: `issue is-${i.level}` }, h("span", {}, i.text)),
-    fix && h("div", { cls: "fix" },
-      h("span", {}, `${C.josa(fix.name, "을", "를")} ${fix.turn ? { 90: "오른쪽으로 90°", 270: "왼쪽으로 90°", 180: "반대로" }[fix.turn] + " 돌리면" : `${fix.way}으로 ${fix.cm}cm 옮기면`} 돼요.`),
-      btn(fix.turn ? "돌리기" : "옮기기", () => {
-        const it = state.items.find((x) => x.id === fix.id);
-        change(() => {
-          if (fix.turn) it.r = (it.r + fix.turn) % 360;
-          else {
-            it.x += fix.dx * fix.cm;
-            it.z += fix.dz * fix.cm;
-          }
-          C.clampItem(state, it);
-        });
-      })),
-    !fix && i.level === "bad" && i.ids.length > 0 && h("div", { cls: "fix" }, h("span", {}, "하나만 옮겨서는 안 풀려요. 다른 가구를 먼저 옮기거나 더 작은 가구를 찾아 봐요.")));
+function issueRows(list, onOpen) {
+  const seen = new Set(); // 같은 해결 방법은 한 번만 보여 줘요
+  return list.map((i) => {
+    const bad = i.level === "bad" && i.ids.length > 0;
+    const fix = bad ? C.suggest(state, i) : null;
+    let text = "", act = "옮기기";
+    if (fix?.big) text = `${C.josa(fix.name, "이", "가")} 방보다 커서 들어가지 않아요. 더 작은 크기를 찾아 봐요.`;
+    else if (fix?.turn) {
+      text = `${C.josa(fix.name, "을", "를")} ${{ 90: "오른쪽으로 90°", 270: "왼쪽으로 90°", 180: "반대로" }[fix.turn]} 돌리면 돼요.`;
+      act = "돌리기";
+    } else if (fix?.spot) text = `${C.josa(fix.name, "을", "를")} 빈자리로 옮기면 돼요.`;
+    else if (fix) text = `${C.josa(fix.name, "을", "를")} ${fix.way}으로 ${fix.cm}cm 옮기면 돼요.`;
+    else if (bad) text = state.items.length > 1 ? "이 방에는 함께 놓기 어려워요. 가구를 하나 빼거나 더 작은 크기를 찾아 봐요." : "이 방에는 놓기 어려워요. 더 작은 크기를 찾아 봐요.";
+    const again = seen.has(text);
+    seen.add(text);
+    return h("li", {},
+      onOpen && i.ids.length
+        ? h("button", { type: "button", cls: `issue is-${i.level}`, onclick: () => onOpen(i) }, h("span", {}, i.text))
+        : h("div", { cls: `issue is-${i.level}` }, h("span", {}, i.text)),
+      text && !again && h("div", { cls: "fix" }, h("span", {}, text),
+        fix && !fix.big && btn(act, () => {
+          const it = state.items.find((x) => x.id === fix.id);
+          change(() => {
+            Object.assign(it, { x: fix.x, z: fix.z, r: fix.r });
+            C.clampItem(state, it);
+          });
+          stage?.fit();
+        }, "", { "aria-label": text })));
+  });
 }
 
 // ===== 탭: 확인 =====
@@ -485,7 +500,11 @@ function checkTab() {
     box.replaceChildren(
       h("p", { cls: "verdict" }, verdict),
       ...(!state.items.length ? [btn("가구 넣으러 가기", () => { setTab("item"); toPanel(); }, "main")] : []),
-      h("ul", { cls: "list" }, issues.map((i) => issueRow(i, () => { setView("top"); select(i.ids[0]); toPanel(); }))),
+      h("ul", { cls: "list" }, issueRows(issues, (i) => {
+        setView("top");
+        select(i.ids[0]);
+        document.querySelector(".mine")?.scrollIntoView({ block: "end" });
+      })),
       ...(state.sample && state.items.length ? [h("p", { cls: "hint" }, "아직 예시 방 크기예요. 방을 재서 넣어야 믿을 수 있어요.")] : []),
       ...(guess.length ? [h("p", { cls: "hint" }, `크기를 아직 확인하지 않은 가구: ${guess.map((g) => g.name).join(", ")}`)] : []),
     );
@@ -612,7 +631,7 @@ function openWizard() {
     return end > L + 0.05 ? `${C.SIDES[side]} 길이가 ${C.fmt(L)}cm인데 ${what} 끝이 ${C.fmt(end)}cm예요. 다시 재 봐요.` : "";
   };
   const STEPS = [
-    { pic: "w", title: "방의 가로를 재요", tip: "벽에서 맞은편 벽까지예요. 양쪽 끝과 가운데를 재서 가장 짧은 값을 적어요.", fields: [F("가로", "w")], ok: () => range("w", ...C.LIMITS.room, "가로") },
+    { pic: "w", title: "방의 가로를 재요", tip: "벽에서 맞은편 벽까지예요. 양쪽 끝과 가운데를 재서 가장 짧은 값을 적어요.", fields: [F("가로", "w")], warn: () => state.items.length > 0 && "방을 다 만들면 지금 방과 가구가 새 방으로 바뀌어요. 되돌리기로 다시 불러올 수 있어요.", ok: () => range("w", ...C.LIMITS.room, "가로") },
     { pic: "d", title: "방의 세로를 재요", tip: "가로와 직각인 쪽이에요. 걸레받이가 두꺼우면 걸레받이끼리 재요.", fields: [F("세로", "d")], ok: () => range("d", ...C.LIMITS.room, "세로") },
     { pic: "h", title: "천장 높이를 재요", tip: "바닥에서 천장까지예요. 몰딩이 있으면 몰딩 아래까지 재요.", fields: [F("높이", "h")], ok: () => range("h", ...C.LIMITS.height, "높이") },
     {
@@ -636,7 +655,7 @@ function openWizard() {
     return n;
   };
   const finish = () => {
-    const n = (k) => parseNum(v[k]);
+    const n = (k) => C.round1(parseNum(v[k]));
     const next = { v: 1, sample: false, mood: state.mood, room: { w: n("w"), d: n("d"), h: n("h") }, open: [], cols: [], items: [] };
     if (v.door) next.open.push({ id: C.newId(), kind: "door", side: v.ds, pos: n("dp"), w: n("dw"), h: n("dh"), sill: 0, hinge: v.dhinge, swing: v.dswing });
     if (v.win) next.open.push({ id: C.newId(), kind: "window", side: v.ws, pos: n("wp"), w: n("ww"), h: n("wh"), sill: n("wsill"), hinge: "l", swing: "in" });
@@ -671,6 +690,7 @@ function openWizard() {
     h("h2", { id: "wizTitle" }, st.title),
     st.pic && diagram(st.pic),
     st.tip && h("p", { cls: "hint" }, st.tip),
+    st.warn?.() && h("p", { cls: "hint note" }, st.warn()),
     st.toggle && h("label", { cls: "sure" }, h("input", { type: "checkbox", checked: on, onchange: (e) => { v[st.toggle[0]] = e.target.checked; draw(); } }), st.toggle[1]),
     on && st.side && h("div", { cls: "field" }, `어느 벽에 있나요? 위아래 벽이 가로(${C.fmt(parseNum(v.w))}cm)예요.`, wallPick(parseNum(v.w), parseNum(v.d), v[st.side], (x) => { v[st.side] = x; })),
     inputs.length > 0 && h("div", { cls: inputs.length > 3 ? "row two" : "row" }, inputs),
@@ -749,6 +769,13 @@ function paintNotes() {
   if (v === "top") {
     out.push(tagged("dim", stage.project(0, 0, -30), stage.project(w, 0, -30), C.fmt(w)));
     out.push(tagged("dim", stage.project(-30, 0, 0), stage.project(-30, 0, d), C.fmt(d)));
+  }
+  if (v !== "eye") {
+    for (const o of state.open.filter((x) => x.kind === "door")) {
+      const p = C.wallPoint(state.room, o.side, o.pos + o.w / 2, v === "top" ? -6 : 0), [x, y] = stage.project(p[0], 0, p[1]);
+      out.push(s("g", { class: "door" }, s("rect", { x: x - 12, y: y - 9, width: 24, height: 18, rx: 5 }), s("text", { x, y: y + 0.5 }, "문")));
+      boxes.push([x, y, 24]);
+    }
   }
   const it = cur();
   if (it && v !== "eye") {
