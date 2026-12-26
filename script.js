@@ -23,7 +23,7 @@ const WORKS = [
     category: "도구",
     tags: ["3D", "이사", "가구"],
     icon: "🛋",
-    thumb: "room/thumb.svg",
+    thumb: "room/thumb.svg?v=2",
     color: "amber",
     link: "room/",
   },
