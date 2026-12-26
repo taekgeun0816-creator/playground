@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { wallFrame, doorSwing } from "./core.js?v=1";
+import { wallFrame, doorSwing } from "./core.js?v=2";
 
 const M = 0.01; // cm → m
 const WALL_T = 12; // 그림으로 보이는 벽 두께

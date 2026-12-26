@@ -435,6 +435,8 @@ export function check(state, quick = false, focus = null) {
     if (o.pos + o.w > wallFrame(room, o.side).len + EPS) {
       add("bad", `${SIDES[o.side]}의 ${o.kind === "door" ? "문" : "창문"}이 벽 길이를 넘어가요.`);
     }
+    const over = (o.kind === "door" ? 0 : o.sill) + o.h - room.h;
+    if (over > EPS) add("bad", `${SIDES[o.side]}의 ${o.kind === "door" ? "문" : "창문"}이 천장보다 ${fmt(Math.max(0.1, over))}cm 높아요. 다시 재 봐요.`);
     for (const p of open.slice(i + 1)) {
       const ob = o.kind === "door" ? 0 : o.sill, pb = p.kind === "door" ? 0 : p.sill;
       if (p.side === o.side && sameLevel(o.pos, o.pos + o.w, p.pos, p.pos + p.w) && sameLevel(ob, ob + o.h, pb, pb + p.h)) {

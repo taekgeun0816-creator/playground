@@ -169,6 +169,7 @@ function seoulOffsetMinutes(y, m, d, hh, mm) {
 function shiftNote(shift) {
   if (shift == null) return "";
   if (shift === 30) return " 내 시주는 한국 표준시에서 30분을 빼고 계산했어요.";
+  if (shift < 0) return ` 태어난 때는 한국에 표준시가 생기기 전이라, 서울의 시간에 ${-shift}분을 더해 계산했어요.`;
   if (shift === 0) return " 태어난 때는 한국 표준시가 지금과 달라서(실제 태양 시간과 같아서) 시간을 빼지 않고 계산했어요.";
   const h = Math.floor(shift / 60), m = shift % 60;
   const amount = [h && `${h}시간`, m && `${m}분`].filter(Boolean).join(" ");

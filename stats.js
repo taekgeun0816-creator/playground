@@ -43,15 +43,27 @@ const Stats = (() => {
   async function visit() {
     const day = today();
     const flag = `visited-${day}`;
-    if (!localStorage.getItem(flag)) {
-      localStorage.setItem(flag, "1");
-      await Promise.all([add("visits/total", 1), add(`visits/days/${day}`, 1)]);
+    const paths = { total: "visits/total", day: `visits/days/${day}` };
+    // "1"이면 다 셌어요. 저장에 실패한 것은 이름(total, day)을 적어 두고 다음에 그것만 다시 세요.
+    const saved = localStorage.getItem(flag);
+    const left = saved === null ? ["total", "day"] : saved.split(",").filter((k) => paths[k]);
+    if (left.length) {
+      localStorage.setItem(flag, "1"); // 다른 탭이 같이 세지 않게 먼저 표시해요
+      const done = await Promise.allSettled(left.map((k) => add(paths[k], 1)));
+      const failed = left.filter((_, i) => done[i].status === "rejected");
+      if (failed.length) {
+        localStorage.setItem(flag, failed.join(","));
+        console.warn("[stats] 방문을 저장하지 못했어요. 다음에 다시 세요.");
+      }
     }
     const [total, todayCount] = await Promise.all([get("visits/total"), get(`visits/days/${day}`)]);
     return { total, today: todayCount };
   }
 
-  const isLiked = (id) => localStorage.getItem(`liked-${id}`) === "1";
+  // 저장 공간을 막아 둔 브라우저에서는 안 누른 것으로 봐요
+  const isLiked = (id) => {
+    try { return localStorage.getItem(`liked-${id}`) === "1"; } catch { return false; }
+  };
 
   async function likes(id) {
     return get(`likes/${id}`);
@@ -68,7 +80,8 @@ const Stats = (() => {
     await add(`likes/${id}`, liked ? -1 : 1);
     if (liked) localStorage.removeItem(`liked-${id}`);
     else localStorage.setItem(`liked-${id}`, "1");
-    return { liked: !liked, count: await likes(id) };
+    // 여기까지 왔으면 저장된 거예요. 숫자를 못 읽어도 실패로 보지 않고 숫자만 비워 둬요.
+    return { liked: !liked, count: await likes(id).catch(() => null) };
   }
 
   if (!live) console.info("[stats] 연습 모드예요. 숫자가 이 브라우저에서만 바뀌어요.");

@@ -1,10 +1,11 @@
 // ===== 우리집 가구 넣어보기: 화면과 입력 =====
-import * as C from "./core.js?v=1";
-import { createStage, FINISHES, MOODS } from "./scene.js?v=1";
+import * as C from "./core.js?v=2";
+import { createStage, FINISHES, MOODS } from "./scene.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW = window.ROOM_PREVIEW === true; // 시안에서는 링크 옮기기를 숨겨요
 const KEY = "room-state-v1";
+const KEPT = "room-kept-v1"; // 링크를 열어 바꾸기 전에 쓰던 방들
 
 // 글자는 textContent로만 넣어요
 function h(tag, props = {}, ...kids) {
@@ -42,9 +43,42 @@ let live = []; // 화면을 다시 그리지 않고 숫자만 바꾸는 함수�
 let stage = null, dragging = false;
 
 const cur = () => state.items.find((i) => i.id === selected);
+// 링크로 연 방을 바꿔도 내 방이 지워지지 않게 따로 보관해요
+let mine = null; // 링크를 열 때 저장돼 있던 내 방 (아직 덮어쓰지 않았어요)
+const slim = (json) => JSON.stringify(JSON.parse(json), (k, x) => (k === "id" ? undefined : x)); // id만 다르면 같은 방이에요
+function readKept() {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEPT));
+    return Array.isArray(list) ? list.filter((x) => clean(x)) : [];
+  } catch { return []; }
+}
+const writeKept = (list) => localStorage.setItem(KEPT, JSON.stringify(list.slice(0, 20)));
+function keepMine() {
+  if (!mine || slim(mine) === slim(last)) return;
+  const same = slim(mine);
+  writeKept([JSON.parse(mine), ...readKept().filter((x) => slim(JSON.stringify(x)) !== same)]);
+  mine = null;
+}
+const hasKept = () => readKept().length > 0 || Boolean(mine && slim(mine) !== slim(last));
+// 보관한 방과 지금 방을 맞바꿔요. 지금 방도 보관하니 다시 누르면 돌아와요.
+function swapKept() {
+  try {
+    keepMine();
+    const [next, ...rest] = readKept();
+    if (!next) return;
+    writeKept([...rest, JSON.parse(last)]);
+    selected = null;
+    change(() => { state = clean(next); }, { rerender: true });
+    toast("보관해 둔 방을 열었어요. 다시 누르면 방금 보던 방으로 돌아가요.");
+  } catch {
+    toast("방을 바꾸지 못했어요. 이 브라우저의 저장 공간을 확인해 주세요.");
+  }
+}
+
 let saveFailed = false;
 function save() {
   try {
+    keepMine();
     localStorage.setItem(KEY, last);
     if (location.hash.startsWith("#r=")) history.replaceState(null, "", location.pathname + location.search);
   } catch {
@@ -259,6 +293,8 @@ function roomTab() {
     });
     state.sample = false;
   }, lim);
+  const back = btn("보관해 둔 방 열기", swapKept, "", { hidden: !hasKept() });
+  live.push(() => { back.hidden = !hasKept(); });
   return [
     state.sample && h("section", { cls: "group start" },
       h("h2", {}, "먼저 방을 재 볼까요?"),
@@ -291,6 +327,7 @@ function roomTab() {
       !PREVIEW && h("p", { cls: "hint" }, "링크를 다른 기기에서 열면 같은 방이 나와요. 링크 안에 방 크기와 가구가 들어 있어요."),
       h("div", { cls: "btns" },
         !PREVIEW && btn("링크 복사하기", copyLink),
+        back,
         !state.sample && btn("새 방 재기", openWizard))),
   ];
 }
@@ -796,6 +833,7 @@ async function openLink() {
     if (m[1] === "1") bytes = await pipe(bytes, new DecompressionStream("deflate"));
     const next = clean(JSON.parse(new TextDecoder().decode(bytes)));
     if (!next) throw new Error("empty");
+    mine = readSaved() ? localStorage.getItem(KEY) : null;
     past.push(last);
     state = next;
     last = JSON.stringify(state);
@@ -803,7 +841,7 @@ async function openLink() {
     tab = state.items.length ? "item" : "room";
     refresh();
     render();
-    toast("링크에 담긴 방을 열었어요. 되돌리기를 누르면 내 방으로 돌아가요.");
+    toast(hasKept() ? "링크에 담긴 방을 열었어요. 쓰던 방은 ‘방’ 탭의 ‘보관해 둔 방 열기’로 다시 볼 수 있어요." : "링크에 담긴 방을 열었어요.");
   } catch {
     toast("링크를 읽지 못했어요. 링크가 잘리지 않았는지 확인해 주세요.");
   }
@@ -957,7 +995,7 @@ openLink();
   };
   $("likeDemo").hidden = Stats.live;
   Stats.visit().catch((e) => console.warn("[stats] 방문 기록 실패", e));
-  Stats.likes(ID).then((n) => paint(Stats.isLiked(ID), n)).catch(() => paint(false, null));
+  Stats.likes(ID).then((n) => paint(Stats.isLiked(ID), n)).catch(() => paint(Stats.isLiked(ID), null));
   let busy = false;
   likeBtn.addEventListener("click", async () => {
     if (busy) return;
